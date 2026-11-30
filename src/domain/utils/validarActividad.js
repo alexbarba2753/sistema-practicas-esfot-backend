@@ -83,10 +83,13 @@ export function validarJornadaLaboral(datos, aula, resumenActual) {
     }
   }
 
-  // 6. Longitud minima de descripcion
+  // 6. Longitud minima y maxima de descripcion
   const descripcionTrim = String(descripcion).trim();
   if (descripcionTrim.length < 15) {
     throw errorHttp('La descripcion tecnica debe tener al menos 15 caracteres detallando las tareas desarrolladas', 400);
+  }
+  if (descripcionTrim.length > 1000) {
+    throw errorHttp('La descripcion tecnica no puede superar los 1000 caracteres', 400);
   }
 
   return {
@@ -111,9 +114,17 @@ export function validarActividadComunitariaDatos(datos, aula, resumenActual) {
     throw errorHttp('Las horas de actividad comunitaria deben ser entre 1 y 96 horas reglamentarias', 400);
   }
 
+  const comunidadTrim = String(comunidadOInstitucion).trim();
+  if (comunidadTrim.length < 2 || comunidadTrim.length > 150) {
+    throw errorHttp('La comunidad o institucion debe tener entre 2 y 150 caracteres', 400);
+  }
+
   const descripcionTrim = String(descripcion).trim();
   if (descripcionTrim.length < 15) {
     throw errorHttp('La descripcion de actividades comunitarias debe tener al menos 15 caracteres', 400);
+  }
+  if (descripcionTrim.length > 1000) {
+    throw errorHttp('La descripcion de actividades comunitarias no puede superar los 1000 caracteres', 400);
   }
 
   let fechaObj = new Date();
@@ -130,7 +141,7 @@ export function validarActividadComunitariaDatos(datos, aula, resumenActual) {
   }
 
   return {
-    comunidadOInstitucion: comunidadOInstitucion.trim(),
+    comunidadOInstitucion: comunidadTrim,
     horas: numHoras,
     descripcion: descripcionTrim,
     fechaObj

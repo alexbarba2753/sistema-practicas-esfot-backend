@@ -3,6 +3,7 @@ import { ENV } from '../../infrastructure/config/env.js';
 import { usuarioService } from './usuarioService.js';
 import { emailAdapter } from '../../infrastructure/adapters/emailAdapter.js';
 import { errorHttp } from '../../domain/utils/errorHttp.js';
+import { validarCorreo, validarPasswordPlano } from '../../domain/utils/validadoresEntrada.js';
 
 export const authService = {
   // Inicio de sesion y generacion de token JWT
@@ -63,7 +64,9 @@ export const authService = {
       throw errorHttp('Debe ingresar su correo electrónico', 400);
     }
 
-    const usuario = await usuarioService.buscarPorCorreo(correo);
+    const correoLimpio = validarCorreo(correo, { campo: 'correo', max: 120 });
+
+    const usuario = await usuarioService.buscarPorCorreo(correoLimpio);
     if (!usuario) {
       return {
         success: true,
@@ -109,9 +112,7 @@ export const authService = {
       throw errorHttp('Token y nueva contraseña son obligatorios', 400);
     }
 
-    if (nuevoPassword.length < 6) {
-      throw errorHttp('La nueva contraseña debe tener al menos 6 caracteres', 400);
-    }
+    validarPasswordPlano(nuevoPassword, { min: 6, max: 72 });
 
     let decoded;
     try {

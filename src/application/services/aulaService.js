@@ -5,6 +5,11 @@ import { FormularioPendiente } from '../../infrastructure/database/models/Formul
 import { documentParserService } from './documentParserService.js';
 import { MODALIDADES, ROLES, ESTADOS_AULA, HORAS_REGLAMENTARIAS } from '../../domain/constants/practicasConstants.js';
 import { errorHttp } from '../../domain/utils/errorHttp.js';
+import {
+  escaparRegex,
+  validarLongitudTexto,
+  validarNumeroEnRango
+} from '../../domain/utils/validadoresEntrada.js';
 
 export async function buscarAulaPorIdCualquierTipo(aulaId, { populate = false } = {}) {
   let queryLab = AulaVirtual.findById(aulaId);
@@ -47,6 +52,12 @@ export const aulaService = {
       throw errorHttp('Nombre, periodo, docente tutor y estudiante son obligatorios', 400);
     }
 
+    validarLongitudTexto(nombre, { campo: 'nombre', min: 3, max: 120 });
+    validarLongitudTexto(periodo, { campo: 'periodo', min: 4, max: 30 });
+    if (carrera !== undefined) {
+      validarLongitudTexto(carrera, { campo: 'carrera', min: 3, max: 120, permitirVacio: true });
+    }
+
     if (!Object.values(MODALIDADES).includes(modalidad)) {
       throw errorHttp(`Modalidad no valida. Permitidas: ${Object.values(MODALIDADES).join(', ')}`, 400);
     }
@@ -75,9 +86,18 @@ export const aulaService = {
 
     let fInicio = fechaInicio ? new Date(fechaInicio) : null;
     let fFin = fechaFin ? new Date(fechaFin) : null;
+    if (fInicio && isNaN(fInicio.getTime())) {
+      throw errorHttp('La fecha de inicio proporcionada no es valida', 400);
+    }
+    if (fFin && isNaN(fFin.getTime())) {
+      throw errorHttp('La fecha de fin proporcionada no es valida', 400);
+    }
+    if (fInicio && fFin && fFin <= fInicio) {
+      throw errorHttp('La fecha de fin debe ser posterior a la fecha de inicio', 400);
+    }
 
-    let horasRequeridas = datos.horasRequeridas
-      ? Number(datos.horasRequeridas)
+    let horasRequeridas = datos.horasRequeridas !== undefined && datos.horasRequeridas !== ''
+      ? validarNumeroEnRango(datos.horasRequeridas, { campo: 'horasRequeridas', min: 1, max: 500, entero: true })
       : modalidad === MODALIDADES.LABORAL
       ? HORAS_REGLAMENTARIAS.LABORAL
       : HORAS_REGLAMENTARIAS.COMUNITARIO;
@@ -89,12 +109,17 @@ export const aulaService = {
       horasExtraidas: null
     };
 
+    const horasDiariasValidadas =
+      datos.horasDiarias !== undefined && datos.horasDiarias !== ''
+        ? validarNumeroEnRango(datos.horasDiarias, { campo: 'horasDiarias', min: 1, max: 12 })
+        : 8;
+
     let datosEmpresa = {
       razonSocial: datos.razonSocial || '',
       responsable: datos.responsable || '',
       cargo: datos.cargo || '',
       cargoEstudiante: datos.cargoEstudiante || '',
-      horasDiarias: datos.horasDiarias ? Number(datos.horasDiarias) : 8,
+      horasDiarias: horasDiariasValidadas,
       totalHorasPactadas: null,
       areaAsignada: datos.areaAsignada || ''
     };
@@ -331,7 +356,7 @@ export const aulaService = {
   async listarAulas(filtros = {}) {
     const query = {};
 
-    if (filtros.periodo) query.periodo = new RegExp(filtros.periodo.trim(), 'i');
+    if (filtros.periodo) query.periodo = new RegExp(escaparRegex(filtros.periodo.trim()), 'i');
     if (filtros.modalidad && Object.values(MODALIDADES).includes(filtros.modalidad)) query.modalidad = filtros.modalidad;
     if (filtros.estado && Object.values(ESTADOS_AULA).includes(filtros.estado)) query.estado = filtros.estado;
     if (filtros.docenteTutor) query.docenteTutor = filtros.docenteTutor;
@@ -387,8 +412,12 @@ export const aulaService = {
     const { aula } = await buscarAulaPorIdCualquierTipo(id);
     if (!aula) throw errorHttp('Aula virtual no encontrada', 404);
 
-    if (datos.nombre) aula.nombre = datos.nombre.trim();
-    if (datos.periodo) aula.periodo = datos.periodo.trim();
+    if (datos.nombre !== undefined) {
+      aula.nombre = validarLongitudTexto(datos.nombre, { campo: 'nombre', min: 3, max: 120 });
+    }
+    if (datos.periodo !== undefined) {
+      aula.periodo = validarLongitudTexto(datos.periodo, { campo: 'periodo', min: 4, max: 30 });
+    }
     if (datos.fechaFin) {
       const fFin = new Date(datos.fechaFin);
       if (isNaN(fFin.getTime()) || fFin < aula.fechaInicio) {

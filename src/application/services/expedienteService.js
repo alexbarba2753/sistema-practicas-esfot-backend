@@ -9,6 +9,16 @@ import { excelService } from './excelService.js';
 import { emailAdapter } from '../../infrastructure/adapters/emailAdapter.js';
 import { errorHttp } from '../../domain/utils/errorHttp.js';
 import { validarYCalcularHorarioSemanal } from '../../domain/utils/validarHorario.js';
+import {
+  validarCedulaOpcional,
+  validarCelular,
+  validarCorreo,
+  validarLongitudTexto,
+  validarNumeroEnRango,
+  validarRuc,
+  validarSoloLetras,
+  validarTelefono
+} from '../../domain/utils/validadoresEntrada.js';
 
 const CAMPOS_ENTIDAD_LABORAL = [
   'razonSocial',
@@ -55,38 +65,93 @@ const CAMPOS_IA_CONVALIDACION = [
   'asignaturasMalla'
 ];
 
+function validarEntidadReceptora(entidad, esConvalidacion) {
+  const permitidos = esConvalidacion ? CAMPOS_ENTIDAD_CONVALIDACION : CAMPOS_ENTIDAD_LABORAL;
+  const filtrado = {};
+
+  for (const campo of permitidos) {
+    if (entidad[campo] === undefined) continue;
+    const val = entidad[campo];
+
+    switch (campo) {
+      case 'razonSocial':
+        filtrado[campo] = validarLongitudTexto(val, { campo: 'entidadReceptora.razonSocial', min: 2, max: 150, permitirVacio: true });
+        break;
+      case 'ruc':
+        filtrado[campo] = validarRuc(val, { campo: 'entidadReceptora.ruc', permitirVacio: true, permitirNA: esConvalidacion });
+        break;
+      case 'direccion':
+        filtrado[campo] = validarLongitudTexto(val, { campo: 'entidadReceptora.direccion', min: 5, max: 200, permitirVacio: true });
+        break;
+      case 'correo':
+        filtrado[campo] = validarCorreo(val, { campo: 'entidadReceptora.correo', max: 120, permitirVacio: true, permitirNA: esConvalidacion });
+        break;
+      case 'ciudad':
+        filtrado[campo] = validarSoloLetras(val, { campo: 'entidadReceptora.ciudad', min: 2, max: 60, permitirCiudad: true, permitirVacio: true });
+        break;
+      case 'telefono':
+        filtrado[campo] = validarTelefono(val, { campo: 'entidadReceptora.telefono', permitirVacio: true, permitirNA: esConvalidacion });
+        break;
+      case 'celular':
+        filtrado[campo] = validarCelular(val, { campo: 'entidadReceptora.celular', permitirVacio: true, permitirNA: esConvalidacion });
+        break;
+      case 'tipoEntidad':
+        filtrado[campo] = validarLongitudTexto(val, { campo: 'entidadReceptora.tipoEntidad', min: 2, max: 60, permitirVacio: true });
+        break;
+      case 'responsable':
+        filtrado[campo] = validarSoloLetras(val, { campo: 'entidadReceptora.responsable', min: 3, max: 80, permitirPuntos: true, permitirVacio: true });
+        break;
+      case 'areaAsignada':
+        filtrado[campo] = validarLongitudTexto(val, { campo: 'entidadReceptora.areaAsignada', min: 2, max: 100, permitirVacio: true });
+        break;
+      case 'cedulaResponsable':
+        filtrado[campo] = validarCedulaOpcional(val, { campo: 'entidadReceptora.cedulaResponsable', permitirVacio: true });
+        break;
+      default:
+        filtrado[campo] = validarLongitudTexto(val, { campo: `entidadReceptora.${campo}`, min: 1, max: 150, permitirVacio: true });
+        break;
+    }
+  }
+
+  return filtrado;
+}
+
 function aplicarCamposPorTipoAula(formulario, esConvalidacion, datos) {
   if (esConvalidacion && datos.documentacionSoporte !== undefined) {
-    formulario.documentacionSoporte = String(datos.documentacionSoporte).trim();
+    formulario.documentacionSoporte = validarLongitudTexto(datos.documentacionSoporte, {
+      campo: 'documentacionSoporte',
+      min: 1,
+      max: 500,
+      permitirVacio: true
+    });
   }
 
   if (datos.entidadReceptora) {
     const actual = typeof formulario.entidadReceptora?.toObject === 'function'
       ? formulario.entidadReceptora.toObject()
       : (formulario.entidadReceptora || {});
-    const permitidos = esConvalidacion ? CAMPOS_ENTIDAD_CONVALIDACION : CAMPOS_ENTIDAD_LABORAL;
-    const filtrado = {};
-    for (const campo of permitidos) {
-      if (datos.entidadReceptora[campo] !== undefined) {
-        filtrado[campo] = datos.entidadReceptora[campo];
-      }
-    }
+    const filtrado = validarEntidadReceptora(datos.entidadReceptora, esConvalidacion);
     formulario.entidadReceptora = { ...actual, ...filtrado };
   }
 
   if (!esConvalidacion) {
     const creditos = datos.creditosAprobados ?? datos.datosPracticante?.creditosAprobados;
     if (creditos !== undefined) {
-      formulario.creditosAprobados = Number(creditos);
+      formulario.creditosAprobados = validarNumeroEnRango(creditos, {
+        campo: 'creditosAprobados',
+        min: 0,
+        max: 300,
+        entero: true
+      });
     }
 
     const totalH = datos.totalHoras ?? datos.horarioSemanal?.totalHoras;
     if (totalH !== undefined) {
-      const nTotal = Number(totalH);
-      if (isNaN(nTotal) || nTotal <= 0) {
-        throw errorHttp('El numero total de horas debe ser mayor a cero', 400);
-      }
-      formulario.totalHoras = nTotal;
+      formulario.totalHoras = validarNumeroEnRango(totalH, {
+        campo: 'totalHoras',
+        min: 1,
+        max: 1000
+      });
     }
 
     if (datos.horarioSemanal?.observacionesFechas !== undefined) {
@@ -95,7 +160,12 @@ function aplicarCamposPorTipoAula(formulario, esConvalidacion, datos) {
         : (formulario.horarioSemanal || {});
       formulario.horarioSemanal = {
         ...actualHorario,
-        observacionesFechas: String(datos.horarioSemanal.observacionesFechas).trim()
+        observacionesFechas: validarLongitudTexto(datos.horarioSemanal.observacionesFechas, {
+          campo: 'observacionesFechas',
+          min: 1,
+          max: 500,
+          permitirVacio: true
+        })
       };
     }
 
@@ -125,7 +195,12 @@ function aplicarCamposPorTipoAula(formulario, esConvalidacion, datos) {
     const iaFiltrado = {};
     for (const campo of permitidosIa) {
       if (datos.contenidoIa[campo] !== undefined) {
-        iaFiltrado[campo] = datos.contenidoIa[campo];
+        iaFiltrado[campo] = validarLongitudTexto(datos.contenidoIa[campo], {
+          campo: `contenidoIa.${campo}`,
+          min: 1,
+          max: 4000,
+          permitirVacio: true
+        });
       }
     }
     formulario.contenidoIa = { ...actualIa, ...iaFiltrado };
@@ -714,7 +789,12 @@ export const expedienteService = {
     }
 
     const dictamen = datos.dictamen === 'No Aprobado' ? 'No Aprobado' : 'Aprobado';
-    const observaciones = (datos.observaciones ?? datos.observacionesFinales ?? '').trim();
+    const observaciones = validarLongitudTexto(datos.observaciones ?? datos.observacionesFinales ?? '', {
+      campo: 'observaciones',
+      min: 1,
+      max: 1000,
+      permitirVacio: true
+    });
 
     let formulario = await FormularioPendiente.findOne({ aulaVirtual: aulaId });
     if (!formulario) {
@@ -793,8 +873,14 @@ export const expedienteService = {
 
     // Si el tutor encuentra errores y devuelve al estudiante
     if (datos.estado === 'observado' || datos.devolverAEstudiante === true) {
+      const obsDev = validarLongitudTexto(datos.observaciones || '', {
+        campo: 'observaciones',
+        min: 1,
+        max: 1000,
+        permitirVacio: true
+      });
       formulario.estado = 'observado';
-      formulario.seguimientoTutor.observacionesMejora = datos.observaciones || 'Se requieren correcciones en el informe';
+      formulario.seguimientoTutor.observacionesMejora = obsDev || 'Se requieren correcciones en el informe';
       aula.expedienteEntregado = false;
       await aula.save();
       await formulario.save();
@@ -817,12 +903,19 @@ export const expedienteService = {
         ? Boolean(datos.validoActividades)
         : (datos.recomiendaAprobacion !== undefined ? Boolean(datos.recomiendaAprobacion) : true);
 
-      const analisis = (
+      const analisis = validarLongitudTexto(
         datos.analisisRecomendaciones ||
-        datos.observacionesPlan ||
-        datos.observacionesMejora ||
-        'Las actividades y el certificado adjunto cumplen con los requisitos academicos de convalidacion.'
-      ).trim();
+          datos.observacionesPlan ||
+          datos.observacionesMejora ||
+          'Las actividades y el certificado adjunto cumplen con los requisitos academicos de convalidacion.',
+        { campo: 'analisisRecomendaciones', min: 5, max: 1000 }
+      );
+
+      const unidadAcademica = validarLongitudTexto(datos.unidadAcademica || 'ESFOT', {
+        campo: 'unidadAcademica',
+        min: 2,
+        max: 80
+      });
 
       const horasValidadas = datos.horasValidadasSugeridas !== undefined
         ? Number(datos.horasValidadasSugeridas)
@@ -845,8 +938,10 @@ export const expedienteService = {
           aportaPerfilEgreso: q2,
           recomiendaAprobacion: q3
         },
-        unidadAcademica: (datos.unidadAcademica || 'ESFOT').trim(),
-        observacionesMejora: datos.observacionesMejora || analisis,
+        unidadAcademica,
+        observacionesMejora: datos.observacionesMejora
+          ? validarLongitudTexto(datos.observacionesMejora, { campo: 'observacionesMejora', min: 1, max: 1000 })
+          : analisis,
         horasValidadasSugeridas: horasValidadas,
         completadoPorTutor: true,
         fechaRevisionTutor: new Date()
@@ -885,16 +980,29 @@ export const expedienteService = {
 
     formulario.seguimientoTutor = {
       conformidadPlan: datos.conformidadPlan !== undefined ? Boolean(datos.conformidadPlan) : true,
-      observacionesPlan: datos.observacionesPlan || 'Las actividades realizadas se cumplen segun lo planificado.',
-      novedades: datos.novedades || 'Las practicas preprofesionales se llevaron a cabo con normalidad.',
+      observacionesPlan: validarLongitudTexto(
+        datos.observacionesPlan || 'Las actividades realizadas se cumplen segun lo planificado.',
+        { campo: 'observacionesPlan', min: 1, max: 1000 }
+      ),
+      novedades: validarLongitudTexto(
+        datos.novedades || 'Las practicas preprofesionales se llevaron a cabo con normalidad.',
+        { campo: 'novedades', min: 1, max: 1000 }
+      ),
       actividadesSeguimiento,
       evaluacionCualitativaTutor: {
         recomiendaEntidad: datos.recomiendaEntidad !== undefined ? Boolean(datos.recomiendaEntidad) : true,
         aportaPerfilEgreso: datos.aportaPerfilEgreso !== undefined ? Boolean(datos.aportaPerfilEgreso) : true,
         recomiendaAprobacion: datos.recomiendaAprobacion !== undefined ? Boolean(datos.recomiendaAprobacion) : true
       },
-      unidadAcademica: datos.unidadAcademica || 'ESFOT',
-      observacionesMejora: datos.observacionesMejora || 'Desempeño y aplicación de conocimientos satisfactorios.',
+      unidadAcademica: validarLongitudTexto(datos.unidadAcademica || 'ESFOT', {
+        campo: 'unidadAcademica',
+        min: 2,
+        max: 80
+      }),
+      observacionesMejora: validarLongitudTexto(
+        datos.observacionesMejora || 'Desempeño y aplicación de conocimientos satisfactorios.',
+        { campo: 'observacionesMejora', min: 1, max: 1000 }
+      ),
       horasValidadasSugeridas: formulario.totalHoras || aula.horasRequeridas,
       completadoPorTutor: true,
       fechaRevisionTutor: new Date()
@@ -956,7 +1064,12 @@ export const expedienteService = {
     const aprobado = datos.dictamen
       ? datos.dictamen !== 'No Aprobado'
       : Boolean(datos.avalaAprobacion === true || String(datos.avalaAprobacion).toLowerCase() === 'true');
-    const observaciones = (datos.observaciones ?? '').trim();
+    const observaciones = validarLongitudTexto(datos.observaciones ?? '', {
+      campo: 'observaciones',
+      min: 1,
+      max: 1000,
+      permitirVacio: true
+    });
 
     if (!aprobado) {
       if (!observaciones) {
@@ -984,7 +1097,11 @@ export const expedienteService = {
     let horasFinales;
     if (esConvalidacion) {
       horasFinales = datos.horasAprobadas !== undefined
-        ? Number(datos.horasAprobadas)
+        ? validarNumeroEnRango(datos.horasAprobadas, {
+            campo: 'horasAprobadas',
+            min: 1,
+            max: aula.horasRequeridas || 500
+          })
         : (formulario.seguimientoTutor?.horasValidadasSugeridas || formulario.totalHoras || aula.horasRequeridas);
     } else {
       const resumen = await actividadService.calcularHorasAula(aulaId);

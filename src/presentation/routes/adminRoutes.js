@@ -8,8 +8,10 @@ import {
   uploadConvalidacionArchivos
 } from '../middlewares/uploadMiddleware.js';
 import { ROLES } from '../../domain/constants/practicasConstants.js';
+import { registrarValidacionObjectId } from '../middlewares/validateObjectId.js';
 
 const router = Router();
+registrarValidacionObjectId(router, ['id', 'aulaId']);
 
 // Todas las rutas de administracion requieren sesion activa y rol de administrador
 router.use(authMiddleware, requireRole(ROLES.ADMINISTRADOR));

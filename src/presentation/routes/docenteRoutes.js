@@ -3,8 +3,10 @@ import { docenteController } from '../controllers/docenteController.js';
 import { authMiddleware } from '../middlewares/authMiddleware.js';
 import { requireRole } from '../middlewares/roleMiddleware.js';
 import { ROLES } from '../../domain/constants/practicasConstants.js';
+import { registrarValidacionObjectId } from '../middlewares/validateObjectId.js';
 
 const router = Router();
+registrarValidacionObjectId(router, ['aulaId', 'actividadId']);
 
 // Todas las rutas de docente requieren sesion activa y rol Docente
 router.use(authMiddleware, requireRole(ROLES.DOCENTE));

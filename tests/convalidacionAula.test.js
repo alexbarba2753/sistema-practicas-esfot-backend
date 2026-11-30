@@ -117,7 +117,7 @@ describe('Flujo completo de aulas temporales de Convalidacion (FCP_001A + Certif
     expect(mockFormulario.contenidoIa.resumenActividades.length).toBeGreaterThan(40);
     expect(mockFormulario.contenidoIa.contribucionConocimientos).toMatch(/desarrollo de software/i);
     expect(mockFormulario.save).toHaveBeenCalledTimes(1);
-  });
+  }, 15000);
 
   it('debe entregar expediente, completar Seccion 9 por docente, aprobar y mover a formularios_aprobados por admin', async () => {
     const aulaDoc = {

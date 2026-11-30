@@ -3,6 +3,13 @@ import { Usuario } from '../../infrastructure/database/models/Usuario.js';
 import { ROLES, ESTADOS_USUARIO } from '../../domain/constants/practicasConstants.js';
 import { errorHttp } from '../../domain/utils/errorHttp.js';
 import { validarCedula } from '../../domain/utils/validarCedula.js';
+import {
+  escaparRegex,
+  validarCorreo,
+  validarPasswordPlano,
+  validarSoloLetras,
+  validarTelefono
+} from '../../domain/utils/validadoresEntrada.js';
 
 export const usuarioService = {
   async buscarPorId(id) {
@@ -41,7 +48,13 @@ export const usuarioService = {
       throw errorHttp('Nombres, apellidos, correo y password son obligatorios', 400);
     }
 
-    const existeCorreo = await this.buscarPorCorreo(correo);
+    const nombresLimpios = validarSoloLetras(nombres, { campo: 'nombres', min: 2, max: 60 });
+    const apellidosLimpios = validarSoloLetras(apellidos, { campo: 'apellidos', min: 2, max: 60 });
+    const correoLimpio = validarCorreo(correo, { campo: 'correo', max: 120 });
+    validarPasswordPlano(password, { min: 6, max: 72 });
+    const telefonoLimpio = validarTelefono(telefono, { campo: 'telefono', permitirVacio: true });
+
+    const existeCorreo = await this.buscarPorCorreo(correoLimpio);
     if (existeCorreo) {
       throw errorHttp('Ya existe un usuario registrado con ese correo institucional', 409);
     }
@@ -59,13 +72,13 @@ export const usuarioService = {
 
     const nuevoUsuario = new Usuario({
       cedula: cedula.trim(),
-      nombres: nombres.trim(),
-      apellidos: apellidos.trim(),
-      correo: correo.toLowerCase().trim(),
+      nombres: nombresLimpios,
+      apellidos: apellidosLimpios,
+      correo: correoLimpio,
       password: passwordHash,
       rol: rol || ROLES.ESTUDIANTE,
       estado: estado || ESTADOS_USUARIO.ACTIVO,
-      telefono: telefono ? telefono.trim() : ''
+      telefono: telefonoLimpio
     });
 
     await nuevoUsuario.save();
@@ -84,7 +97,7 @@ export const usuarioService = {
     }
 
     if (filtros.busqueda) {
-      const regex = new RegExp(filtros.busqueda.trim(), 'i');
+      const regex = new RegExp(escaparRegex(filtros.busqueda.trim()), 'i');
       query.$or = [{ nombres: regex }, { apellidos: regex }, { cedula: regex }, { correo: regex }];
     }
 
@@ -104,9 +117,15 @@ export const usuarioService = {
   async actualizar(id, datos) {
     const usuario = await this.buscarPorId(id);
 
-    if (datos.nombres) usuario.nombres = datos.nombres.trim();
-    if (datos.apellidos) usuario.apellidos = datos.apellidos.trim();
-    if (datos.telefono !== undefined) usuario.telefono = datos.telefono.trim();
+    if (datos.nombres !== undefined) {
+      usuario.nombres = validarSoloLetras(datos.nombres, { campo: 'nombres', min: 2, max: 60 });
+    }
+    if (datos.apellidos !== undefined) {
+      usuario.apellidos = validarSoloLetras(datos.apellidos, { campo: 'apellidos', min: 2, max: 60 });
+    }
+    if (datos.telefono !== undefined) {
+      usuario.telefono = validarTelefono(datos.telefono, { campo: 'telefono', permitirVacio: true });
+    }
     if (datos.rol && Object.values(ROLES).includes(datos.rol)) usuario.rol = datos.rol;
     if (datos.estado && Object.values(ESTADOS_USUARIO).includes(datos.estado)) usuario.estado = datos.estado;
 
