@@ -1,5 +1,6 @@
 import { describe, it, expect } from '@jest/globals';
 import {
+  construirObservacionComisionEstandar,
   construirTextoSeccion4Estandar,
   construirTextoSeccion7HorasEstandar,
   detectarIdiomaCertificado,
@@ -40,6 +41,25 @@ describe('Validaciones especializadas FCP-001A Convalidacion', () => {
 
       expect(construirTextoSeccion7HorasEstandar(40, 'laboral')).toBe('40 horas de Prácticas Pre-Profesionales');
       expect(construirTextoSeccion7HorasEstandar(96, 'servicioComunitario')).toBe('96 horas de Prácticas de Servicio Comunitario');
+    });
+
+    it('antepone aprobacion de horas en observaciones de la comision sin duplicar', () => {
+      expect(construirObservacionComisionEstandar(96, 'servicioComunitario', '')).toBe(
+        'Se aprueban 96 horas de servicio comunitario'
+      );
+      expect(construirObservacionComisionEstandar(96, 'servicioComunitario', 'Expediente conforme.')).toBe(
+        'Se aprueban 96 horas de servicio comunitario. Expediente conforme.'
+      );
+      expect(construirObservacionComisionEstandar(40, 'laboral', 'Revisado en sesión.')).toBe(
+        'Se aprueban 40 horas de prácticas preprofesionales. Revisado en sesión.'
+      );
+      expect(
+        construirObservacionComisionEstandar(
+          96,
+          'servicioComunitario',
+          'Se aprueban 96 horas de servicio comunitario. Ya incluido.'
+        )
+      ).toBe('Se aprueban 96 horas de servicio comunitario. Ya incluido.');
     });
   });
 

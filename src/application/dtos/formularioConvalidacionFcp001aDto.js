@@ -1,4 +1,4 @@
-import { MODALIDADES } from '../../domain/constants/practicasConstants.js';
+import { CARRERA_DEFECTO, MODALIDADES } from '../../domain/constants/practicasConstants.js';
 import { formatearFechaDDMMAAAA } from '../../domain/utils/validarConvalidacionFcp001a.js';
 import {
   construirBaseFormularioDto,
@@ -31,7 +31,7 @@ export function formatearFormularioConvalidacionFcp001aDto(formulario, aula = nu
 
   return {
     ...construirBaseFormularioDto(formulario, 'convalidacion'),
-    carrera: formulario.carrera || aula?.carrera || 'Desarrollo de Software',
+    carrera: formulario.carrera || aula?.carrera || CARRERA_DEFECTO,
     seccion1y2Marcas: formulario.seccion1y2Marcas || aula?.seccion1y2Marcas || [],
     datosEstudiante,
     documentacionSoporte: formulario.documentacionSoporte || '',

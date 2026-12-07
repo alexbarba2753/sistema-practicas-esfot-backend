@@ -19,6 +19,7 @@ import { validarYCalcularHorarioSemanal } from '../../domain/utils/validarHorari
 import { esObjectIdValido } from '../../domain/utils/validadoresEntrada.js';
 import { formatearFormularioDto } from '../dtos/index.js';
 import {
+  construirObservacionComisionEstandar,
   construirTextoSeccion7HorasEstandar,
   extraerNumeroHorasTexto,
   formatearFechaDDMMAAAA,
@@ -1335,8 +1336,27 @@ export const expedienteService = {
       }
     }
 
+    const horasComisionActual =
+      aula.modalidad === MODALIDADES.LABORAL
+        ? nuevaRes.horasAprobadasLaborales
+        : nuevaRes.horasAprobadasComunitarias;
+    const horasParaObs =
+      horasComisionActual ||
+      formulario.seguimientoTutor?.horasValidadasSugeridas ||
+      formulario.totalHoras ||
+      aula.horasRequeridas;
+
     if (datos.observacionesComision !== undefined || datos.observaciones !== undefined) {
-      nuevaRes.observacionesComision = String(datos.observacionesComision ?? datos.observaciones ?? '').trim();
+      const obsRaw = String(datos.observacionesComision ?? datos.observaciones ?? '').trim();
+      nuevaRes.observacionesComision = esConvalidacion
+        ? construirObservacionComisionEstandar(horasParaObs, aula.modalidad, obsRaw)
+        : obsRaw;
+    } else if (esConvalidacion && !nuevaRes.observacionesComision) {
+      nuevaRes.observacionesComision = construirObservacionComisionEstandar(
+        horasParaObs,
+        aula.modalidad,
+        ''
+      );
     }
 
     if (datos.fechaRecepcionComision !== undefined) {
@@ -1486,8 +1506,13 @@ export const expedienteService = {
       completadoPorAdmin: true,
       horasAprobadasLaborales: aula.modalidad === MODALIDADES.LABORAL ? horasFinales : null,
       horasAprobadasComunitarias: aula.modalidad === MODALIDADES.COMUNITARIO ? horasFinales : null,
-      observacionesComision:
-        observaciones || resActual.observacionesComision || 'Aprobado formalmente por el administrador.',
+      observacionesComision: esConvalidacion
+        ? construirObservacionComisionEstandar(
+            horasFinales,
+            aula.modalidad,
+            observaciones || resActual.observacionesComision || ''
+          )
+        : (observaciones || resActual.observacionesComision || 'Aprobado formalmente por el administrador.'),
       fechaRecepcionComision:
         resActual.fechaRecepcionComision || formulario.seguimientoTutor?.fechaRevisionTutor || new Date(),
       fechaResolucion: resActual.fechaResolucion || new Date(),

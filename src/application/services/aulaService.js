@@ -9,7 +9,8 @@ import {
   ROLES,
   ESTADOS_AULA,
   HORAS_REGLAMENTARIAS,
-  NOMBRE_AULA_CONVALIDACION
+  NOMBRE_AULA_CONVALIDACION,
+  CARRERA_DEFECTO
 } from '../../domain/constants/practicasConstants.js';
 import { errorHttp } from '../../domain/utils/errorHttp.js';
 import {
@@ -229,7 +230,7 @@ export const aulaService = {
       nombre: nombre.trim(),
       periodo: periodo.trim(),
       modalidad,
-      carrera: carrera && String(carrera).trim() ? String(carrera).trim() : 'Desarrollo de Software',
+      carrera: carrera && String(carrera).trim() ? String(carrera).trim() : CARRERA_DEFECTO,
       docenteTutor: tutor._id,
       estudiante: alumno._id,
       horasRequeridas,
@@ -329,7 +330,7 @@ export const aulaService = {
 
     const carreraFinal =
       datosExcel.carrera ||
-      (carrera && String(carrera).trim() ? String(carrera).trim() : 'Desarrollo de Software');
+      (carrera && String(carrera).trim() ? String(carrera).trim() : CARRERA_DEFECTO);
     const horasBase =
       datosExcel.horasSolicitadas > 0
         ? datosExcel.horasSolicitadas

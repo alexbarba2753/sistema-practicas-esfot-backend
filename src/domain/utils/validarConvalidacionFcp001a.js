@@ -212,6 +212,22 @@ export function construirTextoSeccion7HorasEstandar(horas, modalidad) {
   return `${numHoras} horas de ${etiquetaModalidad}`;
 }
 
+export function construirObservacionComisionEstandar(horas, modalidad, observacionExtra = '') {
+  const numHoras = extraerNumeroHorasTexto(horas);
+  const etiqueta =
+    modalidad === MODALIDADES.COMUNITARIO ? 'servicio comunitario' : 'prácticas preprofesionales';
+  const prefijo =
+    Number.isFinite(numHoras) && numHoras > 0
+      ? `Se aprueban ${numHoras} horas de ${etiqueta}`
+      : `Se aprueban las horas de ${etiqueta}`;
+  const extra = String(observacionExtra || '').trim();
+  if (!extra) return prefijo;
+  if (normalizarSinTildes(extra).startsWith(normalizarSinTildes(prefijo))) {
+    return extra;
+  }
+  return `${prefijo}. ${extra}`;
+}
+
 export function detectarIdiomaCertificado(texto = '') {
   const textoStr = String(texto || '');
   const sinTildes = normalizarSinTildes(textoStr);
