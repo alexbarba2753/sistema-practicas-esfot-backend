@@ -94,7 +94,10 @@ describe('Validaciones especializadas FCP-001A Convalidacion', () => {
       expect(res.mensajeFormateado).toContain('Nombres y Apellidos (Columna C Fila 26)');
       expect(res.mensajeFormateado).toContain('Código de Proyecto/Convenio (Columna D Fila 42)');
       expect(res.mensajeFormateado).not.toContain('Firma');
-      expect(res.faltantesPorSeccion[0].campos[0]).not.toHaveProperty('texto');
+      expect(res.faltantesPorSeccion[0].campos[0]).toEqual({
+        etiqueta: 'Nombres y Apellidos',
+        celda: 'C26'
+      });
     });
   });
 
@@ -186,8 +189,14 @@ describe('Validaciones especializadas FCP-001A Convalidacion', () => {
       });
 
       expect(res.valido).toBe(false);
+      expect(res).not.toHaveProperty('resumenTexto');
+      expect(res).not.toHaveProperty('faltantesPorSeccion');
+      const mensajesErr = res.erroresPorSeccion.flatMap((g) => g.campos.map((c) => c.mensaje));
       expect(res.erroresPorSeccion[0].campos[0]).not.toHaveProperty('texto');
-      expect(res.resumenTexto).toContain('no puede ser anterior a la fecha inicio');
+      expect(res.erroresPorSeccion[0].campos[0]).not.toHaveProperty('seccion');
+      expect(res.erroresPorSeccion[0].campos[0]).not.toHaveProperty('columna');
+      expect(res.erroresPorSeccion[0].campos[0]).not.toHaveProperty('fila');
+      expect(mensajesErr.some((m) => m.includes('no puede ser anterior a la fecha inicio'))).toBe(true);
       expect(res.advertencias.some((a) => a.mensaje.includes('mínimo sugerido de 10 horas'))).toBe(true);
       expect(res.advertencias.some((a) => a.mensaje.includes('idioma distinto a español o inglés'))).toBe(true);
 
@@ -203,8 +212,9 @@ describe('Validaciones especializadas FCP-001A Convalidacion', () => {
       });
 
       expect(resSupera.valido).toBe(false);
-      expect(resSupera.resumenTexto).toContain('máximo reglamentario de 240 horas');
-      expect(resSupera.resumenTexto).toContain('supera las 20 horas indicadas en el certificado PDF');
+      const mensajesSupera = resSupera.erroresPorSeccion.flatMap((g) => g.campos.map((c) => c.mensaje));
+      expect(mensajesSupera.some((m) => m.includes('máximo reglamentario de 240 horas'))).toBe(true);
+      expect(mensajesSupera.some((m) => m.includes('supera las 20 horas indicadas en el certificado PDF'))).toBe(true);
     });
   });
 });

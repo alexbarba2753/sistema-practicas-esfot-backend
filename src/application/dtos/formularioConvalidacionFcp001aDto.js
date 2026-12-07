@@ -1,5 +1,8 @@
 import { CARRERA_DEFECTO, MODALIDADES } from '../../domain/constants/practicasConstants.js';
-import { formatearFechaDDMMAAAA } from '../../domain/utils/validarConvalidacionFcp001a.js';
+import {
+  construirTextoSeccion7HorasEstandar,
+  formatearFechaDDMMAAAA
+} from '../../domain/utils/validarConvalidacionFcp001a.js';
 import {
   construirBaseFormularioDto,
   extraerObjetoPlano,
@@ -59,9 +62,7 @@ export function formatearFormularioConvalidacionFcp001aDto(formulario, aula = nu
     },
     fechasConvalidacion: {
       fechaInicio: fc.fechaInicio || formatearFechaDDMMAAAA(aula?.fechaInicio),
-      fechaFin: fc.fechaFin || formatearFechaDDMMAAAA(aula?.fechaFin),
-      horasSolicitadasRaw:
-        fc.horasSolicitadasRaw || (formulario.totalHoras ? String(formulario.totalHoras) : '')
+      fechaFin: fc.fechaFin || formatearFechaDDMMAAAA(aula?.fechaFin)
     },
     declaracionResponsabilidad: {
       nombresApellidos: dr.nombresApellidos || datosEstudiante.nombresApellidos,
@@ -75,10 +76,12 @@ export function formatearFormularioConvalidacionFcp001aDto(formulario, aula = nu
       nombreTutor: seg.nombreTutor || '',
       unidadAcademica: seg.unidadAcademica || '',
       evaluacionCualitativaTutor: extraerObjetoPlano(seg.evaluacionCualitativaTutor),
-      observacionesPlan: seg.observacionesPlan || '',
-      observacionesMejora: seg.observacionesMejora || '',
-      horasValidadasSugeridas: seg.horasValidadasSugeridas || 0,
-      horasValidadasSugeridasTexto: seg.horasValidadasSugeridasTexto || '',
+      observacionesPlan: seg.observacionesPlan || seg.observacionesMejora || '',
+      horasValidadasSugeridas:
+        seg.horasValidadasSugeridasTexto ||
+        (seg.horasValidadasSugeridas > 0
+          ? construirTextoSeccion7HorasEstandar(seg.horasValidadasSugeridas, modalidad)
+          : ''),
       completadoPorTutor: Boolean(seg.completadoPorTutor),
       fechaRecepcionTutor: formatearFechaDDMMAAAA(seg.fechaRecepcionTutor),
       fechaRevisionTutor: formatearFechaDDMMAAAA(seg.fechaRevisionTutor)

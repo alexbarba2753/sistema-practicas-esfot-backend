@@ -524,8 +524,13 @@ describe('Flujo completo de aulas temporales de Convalidacion (FCP_001A + Certif
     });
 
     expect(resOk.success).toBe(true);
-    expect(resOk.horasValidadasSugeridas).toBe(72);
-    expect(resOk.horasValidadasSugeridasTexto).toBe('72 horas de Prácticas de Servicio Comunitario');
+    expect(resOk).not.toHaveProperty('horasValidadasSugeridas');
+    expect(resOk).not.toHaveProperty('horasValidadasSugeridasTexto');
+    expect(resOk.formulario.seguimientoTutor.horasValidadasSugeridas).toBe(
+      '72 horas de Prácticas de Servicio Comunitario'
+    );
+    expect(resOk.formulario.seguimientoTutor).not.toHaveProperty('horasValidadasSugeridasTexto');
+    expect(resOk.formulario.seguimientoTutor).not.toHaveProperty('observacionesMejora');
     expect(mockForm.seguimientoTutor.horasValidadasSugeridasTexto).toBe('72 horas de Prácticas de Servicio Comunitario');
   });
 
@@ -552,6 +557,7 @@ describe('Flujo completo de aulas temporales de Convalidacion (FCP_001A + Certif
     expect(formConvDto.evaluacionCualitativa).toBeUndefined();
     expect(formConvDto.datosPracticante).toBeUndefined();
     expect(formConvDto.fechasConvalidacion.fechaInicio).toBe('10/07/2025');
+    expect(formConvDto.fechasConvalidacion).not.toHaveProperty('horasSolicitadasRaw');
     expect(formConvDto.resolucionComision).toHaveProperty('horasAprobadasComunitarias');
     expect(formConvDto.resolucionComision).not.toHaveProperty('horasAprobadasLaborales');
 
@@ -574,6 +580,10 @@ describe('Flujo completo de aulas temporales de Convalidacion (FCP_001A + Certif
 
     expect(formLabDto.horarioSemanal).toBeDefined();
     expect(formLabDto.horarioSemanal.horasSemanales).toBe(30);
+    expect(formLabDto.horarioSemanal).not.toHaveProperty('totalHoras');
+    expect(formLabDto).not.toHaveProperty('creditosAprobados');
+    expect(formLabDto.datosPracticante.creditosAprobados).toBe(90);
+    expect(formLabDto.datosPracticante).not.toHaveProperty('nombreCompleto');
     expect(formLabDto.evaluacionCualitativa.desempeno).toBe('Excelente');
     expect(formLabDto.fechasConvalidacion).toBeUndefined();
     expect(formLabDto.declaracionResponsabilidad).toBeUndefined();

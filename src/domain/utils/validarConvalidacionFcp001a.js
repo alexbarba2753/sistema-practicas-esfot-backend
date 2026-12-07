@@ -264,11 +264,11 @@ function esValorVacioOPlaceholder(valor) {
 
 function agruparPorSeccion(items) {
   const mapa = new Map();
-  for (const item of items) {
-    if (!mapa.has(item.seccion)) {
-      mapa.set(item.seccion, []);
+  for (const { seccion, ...resto } of items) {
+    if (!mapa.has(seccion)) {
+      mapa.set(seccion, []);
     }
-    mapa.get(item.seccion).push(item);
+    mapa.get(seccion).push(resto);
   }
   const resultado = [];
   for (const [seccion, campos] of mapa.entries()) {
@@ -279,6 +279,7 @@ function agruparPorSeccion(items) {
 
 export function validarCamposAmarillosLlenos(datosRaw = {}) {
   const faltantes = [];
+  const lineasPorSeccion = new Map();
 
   for (const def of CAMPOS_AMARILLOS_OBLIGATORIOS) {
     const valor = datosRaw[def.key];
@@ -286,20 +287,20 @@ export function validarCamposAmarillosLlenos(datosRaw = {}) {
       faltantes.push({
         seccion: def.seccion,
         etiqueta: def.etiqueta,
-        columna: def.columna,
-        fila: def.fila,
         celda: `${def.columna}${def.fila}`
       });
+      if (!lineasPorSeccion.has(def.seccion)) {
+        lineasPorSeccion.set(def.seccion, []);
+      }
+      lineasPorSeccion.get(def.seccion).push(`${def.etiqueta} (Columna ${def.columna} Fila ${def.fila})`);
     }
   }
 
   const faltantesPorSeccion = agruparPorSeccion(faltantes);
   const lineas = ['Faltan campos obligatorios'];
-  for (const grupo of faltantesPorSeccion) {
-    lineas.push(grupo.seccion);
-    for (const c of grupo.campos) {
-      lineas.push(`${c.etiqueta} (Columna ${c.columna} Fila ${c.fila})`);
-    }
+  for (const [seccion, items] of lineasPorSeccion.entries()) {
+    lineas.push(seccion);
+    lineas.push(...items);
   }
 
   return {
@@ -367,13 +368,11 @@ function mapearFormularioACamposAmarillos(formulario, aula) {
   };
 }
 
-function agregarError(lista, { seccion, etiqueta, columna, fila, mensaje }) {
+function agregarError(lista, { seccion, etiqueta, columna, fila, celda, mensaje }) {
   lista.push({
     seccion,
     etiqueta,
-    columna: columna || '',
-    fila: fila || null,
-    celda: columna && fila ? `${columna}${fila}` : '',
+    celda: celda || (columna && fila ? `${columna}${fila}` : ''),
     mensaje
   });
 }
@@ -403,8 +402,7 @@ export function validarFormularioConvalidacionCompleto({
       agregarError(errores, {
         seccion: grupo.seccion,
         etiqueta: c.etiqueta,
-        columna: c.columna,
-        fila: c.fila,
+        celda: c.celda,
         mensaje: 'Campo obligatorio incompleto'
       });
     }
@@ -857,25 +855,12 @@ export function validarFormularioConvalidacionCompleto({
   }
 
   const erroresPorSeccion = agruparPorSeccion(errores);
-  const lineasResumen = [];
-  if (errores.length > 0) {
-    lineasResumen.push('Faltan campos o existen inconsistencias en el formulario');
-    for (const grupo of erroresPorSeccion) {
-      lineasResumen.push(grupo.seccion);
-      for (const item of grupo.campos) {
-        const ubicacion = item.columna && item.fila ? ` (Columna ${item.columna} Fila ${item.fila})` : '';
-        lineasResumen.push(`${item.etiqueta}${ubicacion}: ${item.mensaje}`);
-      }
-    }
-  }
 
   return {
     valido: errores.length === 0,
     totalErrores: errores.length,
     totalAdvertencias: advertencias.length,
-    faltantesPorSeccion,
     erroresPorSeccion,
-    advertencias,
-    resumenTexto: lineasResumen.join('\n')
+    advertencias
   };
 }

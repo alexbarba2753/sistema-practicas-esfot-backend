@@ -16,11 +16,9 @@ export function formatearFormularioLaboralFaa119Dto(formulario, aula = null) {
 
   return {
     ...construirBaseFormularioDto(formulario, 'laboral'),
-    creditosAprobados: formulario.creditosAprobados || 0,
     datosPracticante: {
       nombres: est.nombres || '',
       apellidos: est.apellidos || '',
-      nombreCompleto: `${est.nombres || ''} ${est.apellidos || ''}`.trim(),
       cedula: est.cedula || '',
       creditosAprobados: formulario.creditosAprobados || 0
     },
@@ -50,8 +48,7 @@ export function formatearFormularioLaboralFaa119Dto(formulario, aula = null) {
       domingo: hs.domingo || [],
       horasSemanales: hs.horasSemanales || 0,
       horasProyectadas: hs.horasProyectadas || 0,
-      observacionesFechas: hs.observacionesFechas || '',
-      totalHoras: formulario.totalHoras || hs.horasProyectadas || 0
+      observacionesFechas: hs.observacionesFechas || ''
     },
     evaluacionCualitativa: {
       asistenciaPuntualidad: ec.asistenciaPuntualidad || '',
