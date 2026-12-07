@@ -288,8 +288,7 @@ export function validarCamposAmarillosLlenos(datosRaw = {}) {
         etiqueta: def.etiqueta,
         columna: def.columna,
         fila: def.fila,
-        celda: `${def.columna}${def.fila}`,
-        texto: `${def.etiqueta} (Columna ${def.columna} Fila ${def.fila})`
+        celda: `${def.columna}${def.fila}`
       });
     }
   }
@@ -299,7 +298,7 @@ export function validarCamposAmarillosLlenos(datosRaw = {}) {
   for (const grupo of faltantesPorSeccion) {
     lineas.push(grupo.seccion);
     for (const c of grupo.campos) {
-      lineas.push(c.texto);
+      lineas.push(`${c.etiqueta} (Columna ${c.columna} Fila ${c.fila})`);
     }
   }
 
@@ -369,15 +368,13 @@ function mapearFormularioACamposAmarillos(formulario, aula) {
 }
 
 function agregarError(lista, { seccion, etiqueta, columna, fila, mensaje }) {
-  const ubicacion = columna && fila ? ` (Columna ${columna} Fila ${fila})` : '';
   lista.push({
     seccion,
     etiqueta,
     columna: columna || '',
     fila: fila || null,
     celda: columna && fila ? `${columna}${fila}` : '',
-    mensaje,
-    texto: `${etiqueta}${ubicacion}: ${mensaje}`
+    mensaje
   });
 }
 
@@ -866,7 +863,8 @@ export function validarFormularioConvalidacionCompleto({
     for (const grupo of erroresPorSeccion) {
       lineasResumen.push(grupo.seccion);
       for (const item of grupo.campos) {
-        lineasResumen.push(item.texto);
+        const ubicacion = item.columna && item.fila ? ` (Columna ${item.columna} Fila ${item.fila})` : '';
+        lineasResumen.push(`${item.etiqueta}${ubicacion}: ${item.mensaje}`);
       }
     }
   }

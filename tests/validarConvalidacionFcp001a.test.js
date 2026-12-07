@@ -94,6 +94,7 @@ describe('Validaciones especializadas FCP-001A Convalidacion', () => {
       expect(res.mensajeFormateado).toContain('Nombres y Apellidos (Columna C Fila 26)');
       expect(res.mensajeFormateado).toContain('Código de Proyecto/Convenio (Columna D Fila 42)');
       expect(res.mensajeFormateado).not.toContain('Firma');
+      expect(res.faltantesPorSeccion[0].campos[0]).not.toHaveProperty('texto');
     });
   });
 
@@ -185,6 +186,7 @@ describe('Validaciones especializadas FCP-001A Convalidacion', () => {
       });
 
       expect(res.valido).toBe(false);
+      expect(res.erroresPorSeccion[0].campos[0]).not.toHaveProperty('texto');
       expect(res.resumenTexto).toContain('no puede ser anterior a la fecha inicio');
       expect(res.advertencias.some((a) => a.mensaje.includes('mínimo sugerido de 10 horas'))).toBe(true);
       expect(res.advertencias.some((a) => a.mensaje.includes('idioma distinto a español o inglés'))).toBe(true);
