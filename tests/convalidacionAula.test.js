@@ -357,8 +357,21 @@ describe('Flujo completo de aulas temporales de Convalidacion (FCP_001A + Certif
     expect(ws.getCell('B65').value).toBe('19/01/2026');
     expect(ws.getCell('B68').value).toBe('Lorena Elizabeth Chulde Obando');
     expect(ws.getCell('H69').value).toBe('X');
+    expect(ws.getCell('A4').font.size).toBe(14);
+    expect(ws.getCell('A4').font.bold).toBe(true);
+    expect(ws.getCell('A4').alignment.horizontal).toBe('center');
+    expect(ws.getCell('C5').font.size).toBe(12);
+    expect(ws.getCell('C5').font.bold).toBe(true);
+    expect(ws.getCell('A26').font).toMatchObject({ name: 'Tahoma', size: 9, bold: true });
+    expect(ws.getCell('A34').font).toMatchObject({ name: 'Tahoma', size: 9, bold: true });
+    expect(ws.getCell('A37').font).toMatchObject({ name: 'Tahoma', size: 9, bold: true });
+    expect(ws.getCell('A42').font).toMatchObject({ name: 'Tahoma', size: 9, bold: true });
+    expect(ws.getCell('C26').font).toMatchObject({ name: 'Tahoma', size: 9 });
+    expect(Boolean(ws.getCell('C26').font.bold)).toBe(false);
+    expect(ws.getCell('C94').alignment.horizontal).toBe('center');
+    expect(ws.getCell('C95').alignment.horizontal).toBe('center');
     expect(ws.getCell('A73').value).toBe('Validado por tutor EPN.');
-    expect(ws.getCell('E74').value).toBe(12);
+    expect(ws.getCell('E74').value).toBe('12 horas de Prácticas Pre-Profesionales');
     expect(ws.getCell('C78').value).toBe(12);
     expect(ws.getCell('C79').value).toBe('Aprobado en sesion CPP.');
     expect(ws.getCell('C83').value).toBe('20/01/2026');
@@ -410,5 +423,59 @@ describe('Flujo completo de aulas temporales de Convalidacion (FCP_001A + Certif
         observaciones: 'Intento con dictamen mal escrito'
       })
     ).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  it('debe validar tope de horasValidadasSugeridas y autorrellenar formato estandar en Seccion 9', async () => {
+    const mockAula = {
+      _id: 'convAula3',
+      docenteTutor: { _id: 'doc1', nombres: 'Byron', apellidos: 'Loarte' },
+      estudiante: 'est1',
+      modalidad: 'comunitario',
+      horasRequeridas: 96,
+      estado: 'abierta',
+      expedienteEntregado: true,
+      certificadoPdf: { horasDetectadas: 96 },
+      save: jest.fn().mockResolvedValue(true)
+    };
+    const mockForm = {
+      _id: 'formConv3',
+      aulaVirtual: 'convAula3',
+      tipoAula: 'convalidacion',
+      estado: 'en_revision',
+      totalHoras: 80,
+      horasCertificado: 96,
+      seguimientoTutor: {},
+      save: jest.fn().mockResolvedValue(true)
+    };
+
+    jest.spyOn(AulaVirtual, 'findOne').mockReturnValue({ populate: jest.fn().mockReturnValue({ populate: jest.fn().mockResolvedValue(null) }) });
+    jest.spyOn(AulaConvalidacion, 'findOne').mockReturnValue({
+      populate: jest.fn().mockReturnValue({ populate: jest.fn().mockResolvedValue(mockAula) })
+    });
+    jest.spyOn(FormularioPendiente, 'findOne').mockResolvedValue(mockForm);
+
+    await expect(
+      docenteOrchestrator.evaluarSeguimientoDocente('convAula3', 'doc1', {
+        horasValidadasSugeridas: 97,
+        analisisRecomendaciones: 'Supera el maximo reglamentario de 96 horas.'
+      })
+    ).rejects.toMatchObject({ statusCode: 400 });
+
+    await expect(
+      docenteOrchestrator.evaluarSeguimientoDocente('convAula3', 'doc1', {
+        horasValidadasSugeridas: 85,
+        analisisRecomendaciones: 'Supera las 80 horas solicitadas por el estudiante.'
+      })
+    ).rejects.toMatchObject({ statusCode: 400 });
+
+    const resOk = await docenteOrchestrator.evaluarSeguimientoDocente('convAula3', 'doc1', {
+      horasValidadasSugeridas: 72,
+      analisisRecomendaciones: 'Horas validadas correctamente dentro del limite.'
+    });
+
+    expect(resOk.success).toBe(true);
+    expect(resOk.horasValidadasSugeridas).toBe(72);
+    expect(resOk.horasValidadasSugeridasTexto).toBe('72 horas de Prácticas de Servicio Comunitario');
+    expect(mockForm.seguimientoTutor.horasValidadasSugeridasTexto).toBe('72 horas de Prácticas de Servicio Comunitario');
   });
 });

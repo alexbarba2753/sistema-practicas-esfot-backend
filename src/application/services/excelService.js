@@ -395,18 +395,73 @@ export const excelService = {
     const declResp = formularioPendiente?.declaracionResponsabilidad || {};
     const fechasConv = formularioPendiente?.fechasConvalidacion || {};
 
-    const escribirCelda = (ref, valor, { bold = false, horizontal = 'left', vertical = 'middle', wrapText = true } = {}) => {
+    const aplicarEstiloCelda = (
+      ref,
+      { name = 'Tahoma', size = 9, bold = false, horizontal = 'left', vertical = 'middle', wrapText = true } = {}
+    ) => {
       const cell = worksheet.getCell(ref);
-      cell.value = valor;
-      cell.font = { name: 'Tahoma', size: 9, bold, color: { argb: 'FF000000' } };
-      cell.alignment = { wrapText, vertical, horizontal };
+      cell.style = {
+        ...cell.style,
+        font: { name, size, bold, color: { argb: 'FF000000' } },
+        alignment: { wrapText, vertical, horizontal }
+      };
     };
 
-    // Cabecera: Unidad academica y carrera
-    escribirCelda('A4', 'ESCUELA DE FORMACIÓN DE TECNÓLOGOS', { bold: true });
+    const escribirCelda = (ref, valor, opciones = {}) => {
+      const cell = worksheet.getCell(ref);
+      cell.value = valor;
+      aplicarEstiloCelda(ref, opciones);
+    };
+
+    const titulosSeccionIzquierda = [
+      'A12', 'A22', 'A25', 'A30', 'A33', 'A46', 'A56', 'A62', 'A67', 'A76', 'A81'
+    ];
+    for (const ref of titulosSeccionIzquierda) {
+      aplicarEstiloCelda(ref, { name: 'Tahoma', size: 10, bold: true, horizontal: 'left' });
+    }
+    for (const ref of ['A13', 'F13', 'A82', 'F82', 'A90']) {
+      aplicarEstiloCelda(ref, { name: 'Tahoma', size: 10, bold: true, horizontal: 'center' });
+    }
+
+    const titulosCamposIzquierda = [
+      'A26', 'A27', 'A28', 'G28', 'I28',
+      'A34', 'A35', 'A36', 'A37', 'G37', 'I37', 'A38', 'A39', 'A40', 'A41', 'A42',
+      'A47', 'A49', 'A51', 'A53',
+      'A57', 'A58', 'F58', 'A59',
+      'A65', 'G65',
+      'A68', 'E68', 'A69', 'A70', 'A71', 'A72', 'A74',
+      'A77', 'A78', 'F78', 'A79',
+      'A83', 'A84', 'A88', 'F83', 'F84', 'F88',
+      'C91', 'C92', 'C96', 'A98', 'F98'
+    ];
+    for (const ref of titulosCamposIzquierda) {
+      aplicarEstiloCelda(ref, { name: 'Tahoma', size: 9, bold: true, horizontal: 'left' });
+    }
+    for (const ref of ['F42', 'G69', 'I69', 'G70', 'I70', 'G71', 'I71']) {
+      aplicarEstiloCelda(ref, { name: 'Tahoma', size: 9, bold: true, horizontal: 'center' });
+    }
+
+    for (const ref of ['A86', 'A87', 'F86', 'F87', 'C94', 'C95']) {
+      aplicarEstiloCelda(ref, { name: 'Tahoma', size: 9, bold: false, horizontal: 'center', vertical: 'middle' });
+    }
+
+    // Cabecera: Unidad academica y carrera con jerarquia tipografica oficial
+    aplicarEstiloCelda('A3', { name: 'Calibri', size: 16, bold: true, horizontal: 'center' });
+    escribirCelda('A4', 'ESCUELA DE FORMACIÓN DE TECNÓLOGOS', {
+      name: 'Calibri',
+      size: 14,
+      bold: true,
+      horizontal: 'center'
+    });
+    aplicarEstiloCelda('A5', { name: 'Calibri', size: 12, bold: true, horizontal: 'left' });
     const carreraTexto = formularioPendiente?.carrera || aula?.carrera;
     if (carreraTexto) {
-      escribirCelda('C5', carreraTexto);
+      escribirCelda('C5', carreraTexto, {
+        name: 'Calibri',
+        size: 12,
+        bold: true,
+        horizontal: 'left'
+      });
     }
 
     // Secciones 1 y 2: Marcar X en las casillas seleccionadas por el estudiante
@@ -486,7 +541,10 @@ export const excelService = {
         .replace(/^([^•\n\s])/, '   • $1');
       const cellA54 = worksheet.getCell('A54');
       cellA54.value = construirRichTextMaterias(textoMalla);
-      cellA54.alignment = { wrapText: true, vertical: 'top', horizontal: 'left' };
+      cellA54.style = {
+        ...cellA54.style,
+        alignment: { wrapText: true, vertical: 'top', horizontal: 'left' }
+      };
       const lineas = calcularLineasEnvueltas(textoMalla, 100);
       worksheet.getRow(54).height = Math.max(45, lineas * 14 + 12);
     }
@@ -534,7 +592,11 @@ export const excelService = {
       if (analisis) {
         inyectarCeldaTexto('A73', 73, analisis);
       }
-      escribirCelda('E74', seg.horasValidadasSugeridas || horasFinales, { horizontal: 'center' });
+      const horasSugNum = seg.horasValidadasSugeridas || horasFinales;
+      const horasSugTexto =
+        seg.horasValidadasSugeridasTexto ||
+        construirTextoSeccion7HorasEstandar(horasSugNum, aula?.modalidad);
+      escribirCelda('E74', horasSugTexto, { horizontal: 'center' });
     }
 
     const estaAprobadoTutor =
