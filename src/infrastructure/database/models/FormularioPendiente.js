@@ -55,11 +55,61 @@ export function crearDefinicionFormulario() {
       enum: ['borrador', 'en_revision', 'observado', 'aprobado_docente', 'devuelto_a_tutor', 'pendiente_comision', 'aprobado', 'rechazado'],
       default: 'borrador'
     },
+    carrera: {
+      type: String,
+      default: undefined
+    },
     documentacionSoporte: {
       type: String,
       default: undefined
     },
+    tituloCertificado: {
+      type: String,
+      default: undefined
+    },
+    horasCertificado: {
+      type: Number,
+      default: undefined
+    },
     seccion1y2Marcas: {
+      type: [String],
+      default: undefined
+    },
+    datosEstudiante: {
+      type: {
+        nombresApellidos: { type: String, default: '' },
+        cedula: { type: String, default: '' },
+        correo: { type: String, default: '' },
+        telefono: { type: String, default: '' },
+        celular: { type: String, default: '' }
+      },
+      default: undefined
+    },
+    fechasConvalidacion: {
+      type: {
+        fechaInicio: { type: String, default: '' },
+        fechaFin: { type: String, default: '' },
+        horasSolicitadasRaw: { type: String, default: '' }
+      },
+      default: undefined
+    },
+    declaracionResponsabilidad: {
+      type: {
+        nombresApellidos: { type: String, default: '' },
+        cedula: { type: String, default: '' },
+        fecha: { type: String, default: '' }
+      },
+      default: undefined
+    },
+    validadoPorEstudiante: {
+      type: Boolean,
+      default: false
+    },
+    validadoPorDocente: {
+      type: Boolean,
+      default: false
+    },
+    seccionesObservadas: {
       type: [String],
       default: undefined
     },
@@ -128,19 +178,27 @@ export function crearDefinicionFormulario() {
         aportaPerfilEgreso: { type: Boolean, default: true },
         recomiendaAprobacion: { type: Boolean, default: true }
       },
+      nombreTutor: { type: String, default: undefined },
       unidadAcademica: { type: String, default: undefined },
       observacionesMejora: { type: String, default: '' },
       horasValidadasSugeridas: { type: Number, default: 0 },
       completadoPorTutor: { type: Boolean, default: false },
+      fechaRecepcionTutor: { type: Date, default: null },
       fechaRevisionTutor: { type: Date, default: null }
     },
     // Seccion 7 del F_AA_119 / Seccion 10 del FCP_001A (Dictamen del Administrador)
     resolucionComision: {
       avalaAprobacion: { type: Boolean, default: null },
+      completadoPorAdmin: { type: Boolean, default: false },
       horasAprobadasLaborales: { type: Number, default: undefined },
       horasAprobadasComunitarias: { type: Number, default: undefined },
       observacionesComision: { type: String, default: '' },
+      fechaRecepcionComision: { type: Date, default: null },
       fechaResolucion: { type: Date, default: null },
+      nombrePresidenteComision: { type: String, default: '' },
+      fechaRecepcionDecano: { type: Date, default: null },
+      fechaAutorizacionDecano: { type: Date, default: null },
+      nombreDecano: { type: String, default: '' },
       revisadoPorAdmin: { type: mongoose.Schema.Types.ObjectId, ref: 'Usuario', default: null }
     },
     totalHoras: {

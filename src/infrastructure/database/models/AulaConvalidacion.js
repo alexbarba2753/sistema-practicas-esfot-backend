@@ -43,11 +43,11 @@ const aulaConvalidacionSchema = new mongoose.Schema(
     },
     fechaInicio: {
       type: Date,
-      default: Date.now
+      default: null
     },
     fechaFin: {
       type: Date,
-      required: [true, 'La fecha fin o limite es obligatoria']
+      default: null
     },
     estado: {
       type: String,
