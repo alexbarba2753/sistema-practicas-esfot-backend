@@ -212,10 +212,18 @@ export function construirTextoSeccion7HorasEstandar(horas, modalidad) {
   return `${numHoras} horas de ${etiquetaModalidad}`;
 }
 
-export function construirObservacionComisionEstandar(horas, modalidad, observacionExtra = '') {
+export function construirObservacionComisionEstandar(
+  horas,
+  modalidad,
+  observacionExtra = '',
+  { esPracticaLaboralFaa119 = false } = {}
+) {
   const numHoras = extraerNumeroHorasTexto(horas);
-  const etiqueta =
-    modalidad === MODALIDADES.COMUNITARIO ? 'servicio comunitario' : 'prácticas preprofesionales';
+  const etiqueta = esPracticaLaboralFaa119
+    ? 'prácticas laborales'
+    : modalidad === MODALIDADES.COMUNITARIO
+      ? 'servicio comunitario'
+      : 'prácticas preprofesionales';
   const prefijo =
     Number.isFinite(numHoras) && numHoras > 0
       ? `Se aprueban ${numHoras} horas de ${etiqueta}`

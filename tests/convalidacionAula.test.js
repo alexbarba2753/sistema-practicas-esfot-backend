@@ -586,7 +586,8 @@ describe('Flujo completo de aulas temporales de Convalidacion (FCP_001A + Certif
     expect(formLabDto.datosPracticante).not.toHaveProperty('nombreCompleto');
     expect(formLabDto.evaluacionCualitativa.desempeno).toBe('Excelente');
     expect(formLabDto.fechasConvalidacion).toBeUndefined();
-    expect(formLabDto.declaracionResponsabilidad).toBeUndefined();
+    expect(formLabDto.documentacionSoporte).toBeUndefined();
+    expect(formLabDto.declaracionResponsabilidad).not.toHaveProperty('fecha');
     expect(formLabDto.seccion1y2Marcas).toBeUndefined();
     expect(formLabDto.datosEstudiante).toBeUndefined();
   });

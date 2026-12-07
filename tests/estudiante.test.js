@@ -319,7 +319,7 @@ describe('Pruebas del modulo Estudiante (estudianteOrchestrator)', () => {
       });
 
       expect(mockAula.save).toHaveBeenCalledTimes(1);
-      expect(new Date(res.horarioSemanal.fechaFin).toISOString().split('T')[0]).toBe('2026-05-15');
+      expect(res.fechasPractica.fechaFin).toBe('15/05/2026');
     });
   });
 

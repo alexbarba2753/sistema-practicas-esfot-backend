@@ -26,15 +26,10 @@ import {
   parsearFechaDDMMAAAA,
   validarFormularioConvalidacionCompleto
 } from '../../domain/utils/validarConvalidacionFcp001a.js';
+import { validarFormularioLaboralCompleto } from '../../domain/utils/validarLaboralFaa119.js';
 import {
-  validarCedulaOpcional,
-  validarCelular,
-  validarCorreo,
   validarLongitudTexto,
-  validarNumeroEnRango,
-  validarRuc,
-  validarSoloLetras,
-  validarTelefono
+  validarNumeroEnRango
 } from '../../domain/utils/validadoresEntrada.js';
 
 const CAMPOS_ENTIDAD_LABORAL = [
@@ -48,7 +43,9 @@ const CAMPOS_ENTIDAD_LABORAL = [
   'tipoEntidad',
   'responsable',
   'areaAsignada',
-  'cedulaResponsable'
+  'cedulaResponsable',
+  'campoAmplio',
+  'campoEspecifico'
 ];
 
 const CAMPOS_ENTIDAD_CONVALIDACION = [
@@ -82,55 +79,17 @@ const CAMPOS_IA_CONVALIDACION = [
   'asignaturasMalla'
 ];
 
-function validarEntidadReceptora(entidad, esConvalidacion) {
-  const permitidos = esConvalidacion ? CAMPOS_ENTIDAD_CONVALIDACION : CAMPOS_ENTIDAD_LABORAL;
-  const filtrado = {};
-
-  for (const campo of permitidos) {
-    if (entidad[campo] === undefined) continue;
-    const val = entidad[campo];
-
-    switch (campo) {
-      case 'razonSocial':
-        filtrado[campo] = validarLongitudTexto(val, { campo: 'entidadReceptora.razonSocial', min: 2, max: 150, permitirVacio: true });
-        break;
-      case 'ruc':
-        filtrado[campo] = validarRuc(val, { campo: 'entidadReceptora.ruc', permitirVacio: true, permitirNA: esConvalidacion });
-        break;
-      case 'direccion':
-        filtrado[campo] = validarLongitudTexto(val, { campo: 'entidadReceptora.direccion', min: 5, max: 200, permitirVacio: true });
-        break;
-      case 'correo':
-        filtrado[campo] = validarCorreo(val, { campo: 'entidadReceptora.correo', max: 120, permitirVacio: true, permitirNA: esConvalidacion });
-        break;
-      case 'ciudad':
-        filtrado[campo] = validarSoloLetras(val, { campo: 'entidadReceptora.ciudad', min: 2, max: 60, permitirCiudad: true, permitirVacio: true });
-        break;
-      case 'telefono':
-        filtrado[campo] = validarTelefono(val, { campo: 'entidadReceptora.telefono', permitirVacio: true, permitirNA: esConvalidacion });
-        break;
-      case 'celular':
-        filtrado[campo] = validarCelular(val, { campo: 'entidadReceptora.celular', permitirVacio: true, permitirNA: esConvalidacion });
-        break;
-      case 'tipoEntidad':
-        filtrado[campo] = validarLongitudTexto(val, { campo: 'entidadReceptora.tipoEntidad', min: 2, max: 60, permitirVacio: true });
-        break;
-      case 'responsable':
-        filtrado[campo] = validarSoloLetras(val, { campo: 'entidadReceptora.responsable', min: 3, max: 80, permitirPuntos: true, permitirVacio: true });
-        break;
-      case 'areaAsignada':
-        filtrado[campo] = validarLongitudTexto(val, { campo: 'entidadReceptora.areaAsignada', min: 2, max: 100, permitirVacio: true });
-        break;
-      case 'cedulaResponsable':
-        filtrado[campo] = validarCedulaOpcional(val, { campo: 'entidadReceptora.cedulaResponsable', permitirVacio: true });
-        break;
-      default:
-        filtrado[campo] = validarLongitudTexto(val, { campo: `entidadReceptora.${campo}`, min: 1, max: 150, permitirVacio: true });
-        break;
-    }
+function parsearFechaFlexibleEstricto(raw, campo = 'fecha') {
+  if (raw instanceof Date && !isNaN(raw.getTime())) {
+    return { date: raw, texto: formatearFechaDDMMAAAA(raw) };
   }
-
-  return filtrado;
+  const str = String(raw || '').trim();
+  const matchIso = str.match(/^(\d{4})-(\d{2})-(\d{2})(?:T.*)?$/);
+  if (matchIso) {
+    const [, y, m, d] = matchIso;
+    return parsearFechaDDMMAAAA(`${d}/${m}/${y}`, campo);
+  }
+  return parsearFechaDDMMAAAA(str, campo);
 }
 
 function aplicarCamposPorTipoAula(formulario, esConvalidacion, datos, aula = null) {
@@ -256,31 +215,83 @@ function aplicarCamposPorTipoAula(formulario, esConvalidacion, datos, aula = nul
     return;
   }
 
+  if (datos.carrera !== undefined) {
+    formulario.carrera = String(datos.carrera).trim();
+    if (aula) aula.carrera = formulario.carrera;
+  }
+
+  if (datos.modalidadEstudio !== undefined) {
+    formulario.modalidadEstudio = String(datos.modalidadEstudio).trim();
+  }
+
+  if (datos.datosPracticante || datos.datosEstudiante) {
+    const srcEst = { ...(datos.datosEstudiante || {}), ...(datos.datosPracticante || {}) };
+    const actualEst = typeof formulario.datosEstudiante?.toObject === 'function'
+      ? formulario.datosEstudiante.toObject()
+      : (formulario.datosEstudiante || {});
+    formulario.datosEstudiante = {
+      ...actualEst,
+      ...(srcEst.nombresApellidos !== undefined && { nombresApellidos: String(srcEst.nombresApellidos).trim() }),
+      ...(srcEst.cedula !== undefined && { cedula: String(srcEst.cedula).trim() })
+    };
+  }
+
+  if (datos.declaracionResponsabilidad) {
+    const actualDecl = typeof formulario.declaracionResponsabilidad?.toObject === 'function'
+      ? formulario.declaracionResponsabilidad.toObject()
+      : (formulario.declaracionResponsabilidad || {});
+    const nuevaDecl = { ...actualDecl };
+    if (datos.declaracionResponsabilidad.nombresApellidos !== undefined) {
+      nuevaDecl.nombresApellidos = String(datos.declaracionResponsabilidad.nombresApellidos).trim();
+    }
+    if (datos.declaracionResponsabilidad.cedula !== undefined) {
+      nuevaDecl.cedula = String(datos.declaracionResponsabilidad.cedula).trim();
+    }
+    formulario.declaracionResponsabilidad = nuevaDecl;
+  }
+
   if (datos.entidadReceptora) {
     const actual = typeof formulario.entidadReceptora?.toObject === 'function'
       ? formulario.entidadReceptora.toObject()
       : (formulario.entidadReceptora || {});
-    const filtrado = validarEntidadReceptora(datos.entidadReceptora, false);
+    const filtrado = {};
+    for (const campo of CAMPOS_ENTIDAD_LABORAL) {
+      if (datos.entidadReceptora[campo] !== undefined) {
+        filtrado[campo] = String(datos.entidadReceptora[campo]).trim();
+      }
+    }
     formulario.entidadReceptora = { ...actual, ...filtrado };
+  }
+
+  if (datos.relacionPractica) {
+    const actualRel = typeof formulario.relacionPractica?.toObject === 'function'
+      ? formulario.relacionPractica.toObject()
+      : (formulario.relacionPractica || {});
+    const nuevaRel = { ...actualRel };
+    for (const key of ['convenio', 'proyectoInvestigacion', 'proyectoVinculacion']) {
+      if (datos.relacionPractica[key]) {
+        const prev = actualRel[key] || {};
+        const src = datos.relacionPractica[key];
+        nuevaRel[key] = {
+          aplica: src.aplica !== undefined ? Boolean(src.aplica) : Boolean(prev.aplica),
+          codigo: src.codigo !== undefined ? String(src.codigo).trim() : (prev.codigo || ''),
+          titulo: src.titulo !== undefined ? String(src.titulo).trim() : (prev.titulo || '')
+        };
+      }
+    }
+    formulario.relacionPractica = nuevaRel;
   }
 
   const creditos = datos.creditosAprobados ?? datos.datosPracticante?.creditosAprobados;
   if (creditos !== undefined) {
-    formulario.creditosAprobados = validarNumeroEnRango(creditos, {
-      campo: 'creditosAprobados',
-      min: 0,
-      max: 300,
-      entero: true
-    });
+    const numCred = Number(creditos);
+    formulario.creditosAprobados = Number.isFinite(numCred) ? numCred : 0;
   }
 
   const totalH = datos.totalHoras ?? datos.horarioSemanal?.totalHoras;
   if (totalH !== undefined) {
-    formulario.totalHoras = validarNumeroEnRango(totalH, {
-      campo: 'totalHoras',
-      min: 1,
-      max: 1000
-    });
+    const numHoras = extraerNumeroHorasTexto(totalH);
+    formulario.totalHoras = Number.isFinite(numHoras) && numHoras >= 0 ? numHoras : 0;
   }
 
   if (datos.horarioSemanal?.observacionesFechas !== undefined) {
@@ -289,27 +300,22 @@ function aplicarCamposPorTipoAula(formulario, esConvalidacion, datos, aula = nul
       : (formulario.horarioSemanal || {});
     formulario.horarioSemanal = {
       ...actualHorario,
-      observacionesFechas: validarLongitudTexto(datos.horarioSemanal.observacionesFechas, {
-        campo: 'observacionesFechas',
-        min: 1,
-        max: 500,
-        permitirVacio: true
-      })
+      observacionesFechas: String(datos.horarioSemanal.observacionesFechas).trim()
     };
   }
 
+  if (datos.tutorRealizoSeguimiento !== undefined) {
+    formulario.tutorRealizoSeguimiento = Boolean(datos.tutorRealizoSeguimiento);
+  }
+
   if (datos.evaluacionCualitativa) {
-    const permitidosEval = ['Excelente', 'Muy Buena', 'Satisfactoria', 'Deficiente'];
     const actualEval = typeof formulario.evaluacionCualitativa?.toObject === 'function'
       ? formulario.evaluacionCualitativa.toObject()
       : (formulario.evaluacionCualitativa || {});
     const nuevoEval = { ...actualEval };
     for (const k of ['asistenciaPuntualidad', 'desempeno', 'motivacion', 'conocimientosDestrezas']) {
       if (datos.evaluacionCualitativa[k] !== undefined) {
-        if (!permitidosEval.includes(datos.evaluacionCualitativa[k])) {
-          throw errorHttp(`Valor invalido para evaluacionCualitativa.${k}. Use: ${permitidosEval.join(', ')}`, 400);
-        }
-        nuevoEval[k] = datos.evaluacionCualitativa[k];
+        nuevoEval[k] = String(datos.evaluacionCualitativa[k]).trim();
       }
     }
     formulario.evaluacionCualitativa = nuevoEval;
@@ -322,15 +328,30 @@ function aplicarCamposPorTipoAula(formulario, esConvalidacion, datos, aula = nul
     const iaFiltrado = {};
     for (const campo of CAMPOS_IA_LABORAL) {
       if (datos.contenidoIa[campo] !== undefined) {
-        iaFiltrado[campo] = validarLongitudTexto(datos.contenidoIa[campo], {
-          campo: `contenidoIa.${campo}`,
-          min: 1,
-          max: 4000,
-          permitirVacio: true
-        });
+        iaFiltrado[campo] = String(datos.contenidoIa[campo]).trim();
       }
     }
     formulario.contenidoIa = { ...actualIa, ...iaFiltrado };
+  }
+
+  if (datos.seguimientoTutor) {
+    const actualSeg = typeof formulario.seguimientoTutor?.toObject === 'function'
+      ? formulario.seguimientoTutor.toObject()
+      : (formulario.seguimientoTutor || {});
+    const nuevoSeg = { ...actualSeg };
+    if (datos.seguimientoTutor.nombreTutor !== undefined) {
+      nuevoSeg.nombreTutor = String(datos.seguimientoTutor.nombreTutor).trim();
+    }
+    if (datos.seguimientoTutor.cedulaTutor !== undefined) {
+      nuevoSeg.cedulaTutor = String(datos.seguimientoTutor.cedulaTutor).trim();
+    }
+    if (datos.seguimientoTutor.fechaRevisionTutor !== undefined) {
+      nuevoSeg.fechaRevisionTutor = parsearFechaDDMMAAAA(
+        datos.seguimientoTutor.fechaRevisionTutor,
+        'fechaRevisionTutor'
+      ).date;
+    }
+    formulario.seguimientoTutor = nuevoSeg;
   }
 }
 
@@ -396,9 +417,15 @@ function formatearDatosGeneralesFormulario(formulario, aula, esConvalidacionOpci
 
 async function actualizarFechasAulaSiCorresponde(aula, aulaId, esConvalidacion, datos, formulario = null) {
   const nuevaFechaInicioRaw =
-    datos.fechasConvalidacion?.fechaInicio ?? datos.horarioSemanal?.fechaInicio ?? datos.fechaInicio;
+    datos.fechasConvalidacion?.fechaInicio ??
+    datos.fechasPractica?.fechaInicio ??
+    datos.horarioSemanal?.fechaInicio ??
+    datos.fechaInicio;
   const nuevaFechaFinRaw =
-    datos.fechasConvalidacion?.fechaFin ?? datos.horarioSemanal?.fechaFin ?? datos.fechaFin;
+    datos.fechasConvalidacion?.fechaFin ??
+    datos.fechasPractica?.fechaFin ??
+    datos.horarioSemanal?.fechaFin ??
+    datos.fechaFin;
   if (nuevaFechaInicioRaw === undefined && nuevaFechaFinRaw === undefined) return;
 
   if (esConvalidacion) {
@@ -423,43 +450,60 @@ async function actualizarFechasAulaSiCorresponde(aula, aulaId, esConvalidacion, 
     return;
   }
 
-  const fInicio = nuevaFechaInicioRaw !== undefined ? new Date(nuevaFechaInicioRaw) : new Date(aula.fechaInicio);
-  const fFin = nuevaFechaFinRaw !== undefined ? new Date(nuevaFechaFinRaw) : new Date(aula.fechaFin);
+  const parsedIni =
+    nuevaFechaInicioRaw !== undefined
+      ? parsearFechaFlexibleEstricto(nuevaFechaInicioRaw, 'fechaInicio')
+      : aula.fechaInicio
+        ? parsearFechaFlexibleEstricto(new Date(aula.fechaInicio), 'fechaInicio')
+        : null;
+  const parsedFin =
+    nuevaFechaFinRaw !== undefined
+      ? parsearFechaFlexibleEstricto(nuevaFechaFinRaw, 'fechaFin')
+      : aula.fechaFin
+        ? parsearFechaFlexibleEstricto(new Date(aula.fechaFin), 'fechaFin')
+        : null;
 
-  if (isNaN(fInicio.getTime()) || isNaN(fFin.getTime())) {
-    throw errorHttp('Las fechas de inicio y fin del aula deben tener un formato valido (YYYY-MM-DD)', 400);
-  }
+  const fInicio = parsedIni?.date;
+  const fFin = parsedFin?.date;
 
-  if (fFin <= fInicio) {
-    throw errorHttp('La fecha de fin del aula debe ser posterior a la fecha de inicio', 400);
-  }
+  if (fInicio && fFin && fFin > fInicio) {
+    const regLab = await ActividadLaboral.findOne({ aulaVirtual: aulaId });
+    const acts = regLab?.actividades || [];
+    if (acts.length > 0) {
+      const fechasIso = acts.map((a) => new Date(a.fecha).toISOString().split('T')[0]).sort();
+      const minFecha = fechasIso[0];
+      const maxFecha = fechasIso[fechasIso.length - 1];
+      const nuevoInicioStr = fInicio.toISOString().split('T')[0];
+      const nuevoFinStr = fFin.toISOString().split('T')[0];
 
-  const regLab = await ActividadLaboral.findOne({ aulaVirtual: aulaId });
-  const acts = regLab?.actividades || [];
-  if (acts.length > 0) {
-    const fechasIso = acts.map((a) => new Date(a.fecha).toISOString().split('T')[0]).sort();
-    const minFecha = fechasIso[0];
-    const maxFecha = fechasIso[fechasIso.length - 1];
-    const nuevoInicioStr = fInicio.toISOString().split('T')[0];
-    const nuevoFinStr = fFin.toISOString().split('T')[0];
-
-    if (nuevoInicioStr > minFecha) {
-      throw errorHttp(
-        `La fecha de inicio (${nuevoInicioStr}) no puede ser posterior a la actividad ya registrada el ${minFecha}`,
-        400
-      );
+      if (nuevoInicioStr > minFecha) {
+        throw errorHttp(
+          `La fecha de inicio (${nuevoInicioStr}) no puede ser posterior a la actividad ya registrada el ${minFecha}`,
+          400
+        );
+      }
+      if (nuevoFinStr < maxFecha) {
+        throw errorHttp(
+          `La fecha de fin (${nuevoFinStr}) no puede ser anterior a la actividad ya registrada el ${maxFecha}`,
+          400
+        );
+      }
     }
-    if (nuevoFinStr < maxFecha) {
-      throw errorHttp(
-        `La fecha de fin (${nuevoFinStr}) no puede ser anterior a la actividad ya registrada el ${maxFecha}`,
-        400
-      );
-    }
+    aula.fechaInicio = fInicio;
+    aula.fechaFin = fFin;
+    await aula.save();
   }
 
-  aula.fechaInicio = fInicio;
-  aula.fechaFin = fFin;
-  await aula.save();
+  if (formulario) {
+    const actualFp = typeof formulario.fechasPractica?.toObject === 'function'
+      ? formulario.fechasPractica.toObject()
+      : (formulario.fechasPractica || {});
+    formulario.fechasPractica = {
+      ...actualFp,
+      ...(parsedIni ? { fechaInicio: parsedIni.texto } : {}),
+      ...(parsedFin ? { fechaFin: parsedFin.texto } : {})
+    };
+  }
 }
 
 export const expedienteService = {
@@ -667,16 +711,13 @@ export const expedienteService = {
     return formatearDatosGeneralesFormulario(formulario, aula, esConvalidacion);
   },
 
-  // Valida todas las secciones del FCP-001A (obligatorios, formatos, BD, fechas, horas y PDF)
+  // Valida todas las secciones del formulario (FCP-001A o F_AA_119) para estudiante, docente o administrador
   async validarFormularioConvalidacion(aulaId, usuarioId, rol) {
     const { aula, esConvalidacion } = await buscarAulaPorId(aulaId, {
       populateEstudiante: true,
       populateDocente: true
     });
     if (!aula) throw errorHttp('Aula virtual no encontrada', 404);
-    if (!esConvalidacion) {
-      throw errorHttp('Este endpoint aplica unicamente para aulas de convalidacion (FCP-001A)', 400);
-    }
 
     const estId = aula.estudiante?._id ? aula.estudiante._id.toString() : aula.estudiante?.toString();
     const docId = aula.docenteTutor?._id ? aula.docenteTutor._id.toString() : aula.docenteTutor?.toString();
@@ -691,21 +732,47 @@ export const expedienteService = {
     const formularioPendiente = await FormularioPendiente.findOne({ aulaVirtual: aulaId });
     const formulario = formularioPendiente || (await FormularioAprobacion.findOne({ aulaVirtual: aulaId }));
     if (!formulario) {
-      throw errorHttp('No se encontro el formulario FCP-001A para esta aula', 404);
+      throw errorHttp('No se encontro el formulario para esta aula', 404);
     }
 
-    const textoCertificado = aula.certificadoPdf?.textoExtraido || '';
-    const certificadoAnalisis = textoCertificado
-      ? documentParserService.analizarCertificadoConvalidacion(textoCertificado)
-      : null;
+    const estudianteDb = aula.estudiante && typeof aula.estudiante === 'object' ? aula.estudiante : null;
+    let resultado;
 
-    const resultado = validarFormularioConvalidacionCompleto({
-      formulario,
-      aula,
-      estudianteDb: aula.estudiante && typeof aula.estudiante === 'object' ? aula.estudiante : null,
-      certificadoAnalisis,
-      textoCertificado
-    });
+    if (esConvalidacion) {
+      const textoCertificado = aula.certificadoPdf?.textoExtraido || '';
+      const certificadoAnalisis = textoCertificado
+        ? documentParserService.analizarCertificadoConvalidacion(textoCertificado)
+        : null;
+
+      resultado = validarFormularioConvalidacionCompleto({
+        formulario,
+        aula,
+        estudianteDb,
+        certificadoAnalisis,
+        textoCertificado
+      });
+    } else {
+      const resumenHoras = await actividadService.calcularHorasAula(aulaId);
+      let textoCarta = aula.documentosIniciales?.cartaAceptacion?.textoExtraido || '';
+      let textoSolicitud = aula.documentosIniciales?.solicitudPracticas?.textoExtraido || '';
+      if (!textoCarta && !textoSolicitud && aula.documentoInicial?.textoExtraido) {
+        const partes = aula.documentoInicial.textoExtraido.split(/\n*---\s*SOLICITUD\s*---\n*/i);
+        textoCarta = partes[0] || '';
+        textoSolicitud = partes[1] || '';
+      }
+      const evaluacionDocumentos =
+        textoCarta || textoSolicitud
+          ? documentParserService.evaluarDocumentosLaborales(textoCarta, textoSolicitud, estudianteDb)
+          : null;
+
+      resultado = validarFormularioLaboralCompleto({
+        formulario,
+        aula,
+        estudianteDb,
+        resumenHoras,
+        evaluacionDocumentos
+      });
+    }
 
     if (formularioPendiente && (rol === ROLES.ESTUDIANTE || rol === ROLES.DOCENTE)) {
       if (rol === ROLES.ESTUDIANTE) {
@@ -738,8 +805,8 @@ export const expedienteService = {
       throw errorHttp('El expediente ya fue entregado previamente para revision', 400);
     }
 
+    const formPendiente = await FormularioPendiente.findOne({ aulaVirtual: aulaId });
     if (esConvalidacion) {
-      const formPendiente = await FormularioPendiente.findOne({ aulaVirtual: aulaId });
       if (!formPendiente) {
         throw errorHttp('No se encontro el formulario FCP-001A pendiente para esta convalidacion', 400);
       }
@@ -757,13 +824,19 @@ export const expedienteService = {
           400
         );
       }
+      if (formPendiente && !formPendiente.validadoPorEstudiante) {
+        throw errorHttp(
+          'Debe ejecutar al menos una vez la validacion del formulario (validar-formulario) antes de entregar el expediente al docente',
+          400
+        );
+      }
     }
 
     aula.expedienteEntregado = true;
     aula.fechaEntregaExpediente = new Date();
     await aula.save();
 
-    let formulario = await FormularioPendiente.findOne({ aulaVirtual: aulaId });
+    const formulario = formPendiente || (await FormularioPendiente.findOne({ aulaVirtual: aulaId }));
     if (formulario) {
       formulario.estado = 'en_revision';
       if (!formulario.seguimientoTutor) {
@@ -771,6 +844,12 @@ export const expedienteService = {
       }
       if (!formulario.seguimientoTutor.fechaRecepcionTutor) {
         formulario.seguimientoTutor.fechaRecepcionTutor = aula.fechaEntregaExpediente;
+      }
+      if (!esConvalidacion) {
+        if (!formulario.resolucionComision) {
+          formulario.resolucionComision = {};
+        }
+        formulario.resolucionComision.fechaRevisionEntidad = aula.fechaEntregaExpediente;
       }
       await formulario.save();
     }
@@ -954,7 +1033,7 @@ export const expedienteService = {
       );
     }
 
-    if (esConvalidacion && !formulario.validadoPorDocente) {
+    if (!formulario.validadoPorDocente) {
       throw errorHttp(
         'Debe ejecutar al menos una vez la validacion del formulario (validar-formulario) antes de enviar el expediente al administrador',
         400
@@ -962,9 +1041,9 @@ export const expedienteService = {
     }
 
     // Aprobado por el docente: permanece en formularios_pendientes hasta el veredicto final del administrador
+    const fechaEmisionTutor = formulario.seguimientoTutor.fechaRevisionTutor || new Date();
     formulario.estado = 'aprobado_docente';
-    formulario.seguimientoTutor.fechaRevisionTutor =
-      formulario.seguimientoTutor.fechaRevisionTutor || new Date();
+    formulario.seguimientoTutor.fechaRevisionTutor = fechaEmisionTutor;
     if (!formulario.seguimientoTutor.fechaRecepcionTutor && aula.fechaEntregaExpediente) {
       formulario.seguimientoTutor.fechaRecepcionTutor = aula.fechaEntregaExpediente;
     }
@@ -972,7 +1051,15 @@ export const expedienteService = {
       formulario.resolucionComision = {};
     }
     if (!formulario.resolucionComision.fechaRecepcionComision) {
-      formulario.resolucionComision.fechaRecepcionComision = new Date();
+      formulario.resolucionComision.fechaRecepcionComision = fechaEmisionTutor;
+    }
+    if (!esConvalidacion) {
+      if (!formulario.resolucionComision.fechaRecepcionDecano) {
+        formulario.resolucionComision.fechaRecepcionDecano = fechaEmisionTutor;
+      }
+      if (!formulario.resolucionComision.fechaRevisionEntidad && aula.fechaEntregaExpediente) {
+        formulario.resolucionComision.fechaRevisionEntidad = aula.fechaEntregaExpediente;
+      }
     }
     if (observaciones) {
       formulario.seguimientoTutor.observacionesMejora = observaciones;
@@ -1149,7 +1236,7 @@ export const expedienteService = {
     }
 
     // Tutor completa y valida el punto 6 del F_AA_119 con los seguimientos
-    const actividadesSeguimiento = Array.isArray(datos.actividadesSeguimiento) && datos.actividadesSeguimiento.length > 0
+    const actividadesRaw = Array.isArray(datos.actividadesSeguimiento) && datos.actividadesSeguimiento.length > 0
       ? datos.actividadesSeguimiento
       : [
           {
@@ -1169,6 +1256,22 @@ export const expedienteService = {
           }
         ];
 
+    const actividadesSeguimiento = actividadesRaw.map((item, idx) => ({
+      actividad: String(item.actividad || '').trim(),
+      fecha: item.fecha
+        ? parsearFechaFlexibleEstricto(item.fecha, `actividadesSeguimiento[${idx}].fecha`).date
+        : new Date(),
+      resultados: String(item.resultados || '').trim()
+    }));
+
+    const fechaRevisionTutor = datos.fechaRevisionTutor
+      ? parsearFechaFlexibleEstricto(datos.fechaRevisionTutor, 'fechaRevisionTutor').date
+      : (formulario.seguimientoTutor?.fechaRevisionTutor || new Date());
+
+    const tutorObj = aula.docenteTutor && typeof aula.docenteTutor === 'object' ? aula.docenteTutor : {};
+    const nombreTutorDoc = [tutorObj.nombres, tutorObj.apellidos].filter(Boolean).join(' ').trim();
+    const obsEvalSrc = datos.observacionesEvaluacionTutor || {};
+
     formulario.seguimientoTutor = {
       conformidadPlan: datos.conformidadPlan !== undefined ? Boolean(datos.conformidadPlan) : true,
       observacionesPlan: validarLongitudTexto(
@@ -1185,6 +1288,13 @@ export const expedienteService = {
         aportaPerfilEgreso: datos.aportaPerfilEgreso !== undefined ? Boolean(datos.aportaPerfilEgreso) : true,
         recomiendaAprobacion: datos.recomiendaAprobacion !== undefined ? Boolean(datos.recomiendaAprobacion) : true
       },
+      observacionesEvaluacionTutor: {
+        recomiendaEntidad: String(obsEvalSrc.recomiendaEntidad || '').trim(),
+        aportaPerfilEgreso: String(obsEvalSrc.aportaPerfilEgreso || '').trim(),
+        recomiendaAprobacion: String(obsEvalSrc.recomiendaAprobacion || '').trim()
+      },
+      nombreTutor: datos.nombreTutor ? String(datos.nombreTutor).trim() : (formulario.seguimientoTutor?.nombreTutor || nombreTutorDoc),
+      cedulaTutor: datos.cedulaTutor ? String(datos.cedulaTutor).trim() : (formulario.seguimientoTutor?.cedulaTutor || tutorObj.cedula || ''),
       unidadAcademica: validarLongitudTexto(datos.unidadAcademica || 'ESFOT', {
         campo: 'unidadAcademica',
         min: 2,
@@ -1196,7 +1306,7 @@ export const expedienteService = {
       ),
       horasValidadasSugeridas: formulario.totalHoras || aula.horasRequeridas,
       completadoPorTutor: true,
-      fechaRevisionTutor: new Date()
+      fechaRevisionTutor
     };
 
     formulario.estado = 'pendiente_comision';
@@ -1279,6 +1389,11 @@ export const expedienteService = {
       : (formulario.resolucionComision || {});
 
     const nuevaRes = { ...resActual, completadoPorAdmin: true, revisadoPorAdmin: adminId };
+    if (datos.avalaAprobacion !== undefined) {
+      nuevaRes.avalaAprobacion = Boolean(datos.avalaAprobacion);
+    } else if (!esActualizacion && nuevaRes.avalaAprobacion === null) {
+      nuevaRes.avalaAprobacion = true;
+    }
 
     if (datos.horasAprobadas !== undefined) {
       const numHoras = extraerNumeroHorasTexto(datos.horasAprobadas);
@@ -1316,21 +1431,35 @@ export const expedienteService = {
 
     if (datos.observacionesComision !== undefined || datos.observaciones !== undefined) {
       const obsRaw = String(datos.observacionesComision ?? datos.observaciones ?? '').trim();
-      nuevaRes.observacionesComision = esConvalidacion
-        ? construirObservacionComisionEstandar(horasParaObs, aula.modalidad, obsRaw)
-        : obsRaw;
-    } else if (esConvalidacion && !nuevaRes.observacionesComision) {
       nuevaRes.observacionesComision = construirObservacionComisionEstandar(
         horasParaObs,
         aula.modalidad,
-        ''
+        obsRaw,
+        { esPracticaLaboralFaa119: !esConvalidacion }
+      );
+    } else if (!nuevaRes.observacionesComision) {
+      nuevaRes.observacionesComision = construirObservacionComisionEstandar(
+        horasParaObs,
+        aula.modalidad,
+        '',
+        { esPracticaLaboralFaa119: !esConvalidacion }
       );
     }
 
-    if (datos.fechaRecepcionComision !== undefined) {
+    if (datos.fechaRevisionEntidad !== undefined) {
+      nuevaRes.fechaRevisionEntidad = parsearFechaDDMMAAAA(
+        datos.fechaRevisionEntidad,
+        'fechaRevisionEntidad'
+      ).date;
+    } else if (!esConvalidacion && !nuevaRes.fechaRevisionEntidad && aula.fechaEntregaExpediente) {
+      nuevaRes.fechaRevisionEntidad = aula.fechaEntregaExpediente;
+    }
+
+    const fechaRevComRaw = datos.fechaRevisionComision ?? datos.fechaRecepcionComision;
+    if (fechaRevComRaw !== undefined) {
       nuevaRes.fechaRecepcionComision = parsearFechaDDMMAAAA(
-        datos.fechaRecepcionComision,
-        'fechaRecepcionComision'
+        fechaRevComRaw,
+        'fechaRevisionComision'
       ).date;
     } else if (!esActualizacion && !nuevaRes.fechaRecepcionComision) {
       nuevaRes.fechaRecepcionComision = formulario.seguimientoTutor?.fechaRevisionTutor || new Date();
@@ -1352,17 +1481,32 @@ export const expedienteService = {
       }
     }
 
-    if (datos.fechaRecepcionDecano !== undefined) {
+    if (datos.cedulaPresidenteComision !== undefined) {
+      nuevaRes.cedulaPresidenteComision = String(datos.cedulaPresidenteComision).trim();
+    }
+
+    const fechaEntDecRaw = datos.fechaEntregaDecano ?? datos.fechaRecepcionDecano;
+    if (fechaEntDecRaw !== undefined) {
       nuevaRes.fechaRecepcionDecano = parsearFechaDDMMAAAA(
-        datos.fechaRecepcionDecano,
-        'fechaRecepcionDecano'
+        fechaEntDecRaw,
+        'fechaEntregaDecano'
+      ).date;
+    } else if (!esConvalidacion && !nuevaRes.fechaRecepcionDecano) {
+      nuevaRes.fechaRecepcionDecano = formulario.seguimientoTutor?.fechaRevisionTutor || nuevaRes.fechaRecepcionComision || new Date();
+    }
+
+    const fechaAprobDecRaw = datos.fechaAprobacionDecano ?? datos.fechaAutorizacionDecano;
+    if (fechaAprobDecRaw !== undefined) {
+      nuevaRes.fechaAutorizacionDecano = parsearFechaDDMMAAAA(
+        fechaAprobDecRaw,
+        'fechaAprobacionDecano'
       ).date;
     }
 
-    if (datos.fechaAutorizacionDecano !== undefined) {
-      nuevaRes.fechaAutorizacionDecano = parsearFechaDDMMAAAA(
-        datos.fechaAutorizacionDecano,
-        'fechaAutorizacionDecano'
+    if (datos.fechaRegistroSaew !== undefined) {
+      nuevaRes.fechaRegistroSaew = parsearFechaDDMMAAAA(
+        datos.fechaRegistroSaew,
+        'fechaRegistroSaew'
       ).date;
     }
 
@@ -1373,11 +1517,12 @@ export const expedienteService = {
     formulario.resolucionComision = nuevaRes;
     await formulario.save();
 
+    const seccionesEtiqueta = esConvalidacion ? 'Secciones 10 y 11' : 'Secciones 7 y 8';
     return {
       success: true,
       message: esActualizacion
-        ? 'Datos de la Comision y Decanato (Secciones 10 y 11) actualizados correctamente.'
-        : 'Datos de la Comision y Decanato (Secciones 10 y 11) registrados correctamente.',
+        ? `Datos de la Comision y Decanato (${seccionesEtiqueta}) actualizados correctamente.`
+        : `Datos de la Comision y Decanato (${seccionesEtiqueta}) registrados correctamente.`,
       formulario: formatearDatosGeneralesFormulario(formulario, aula, esConvalidacion)
     };
   },
@@ -1466,6 +1611,10 @@ export const expedienteService = {
       }
     }
 
+    const ahora = new Date();
+    const fechaEmisionTutor = formulario.seguimientoTutor?.fechaRevisionTutor || ahora;
+    const fechaAprobacionFinal = resActual.fechaAutorizacionDecano || ahora;
+
     formulario.estado = 'aprobado';
     formulario.totalHoras = horasFinales;
     formulario.resolucionComision = {
@@ -1474,17 +1623,32 @@ export const expedienteService = {
       completadoPorAdmin: true,
       horasAprobadasLaborales: aula.modalidad === MODALIDADES.LABORAL ? horasFinales : null,
       horasAprobadasComunitarias: aula.modalidad === MODALIDADES.COMUNITARIO ? horasFinales : null,
-      observacionesComision: esConvalidacion
-        ? construirObservacionComisionEstandar(
-            horasFinales,
-            aula.modalidad,
-            observaciones || resActual.observacionesComision || ''
-          )
-        : (observaciones || resActual.observacionesComision || 'Aprobado formalmente por el administrador.'),
-      fechaRecepcionComision:
-        resActual.fechaRecepcionComision || formulario.seguimientoTutor?.fechaRevisionTutor || new Date(),
-      fechaResolucion: resActual.fechaResolucion || new Date(),
-      nombrePresidenteComision: nombrePresidente,
+      observacionesComision: construirObservacionComisionEstandar(
+        horasFinales,
+        aula.modalidad,
+        observaciones || resActual.observacionesComision || '',
+        { esPracticaLaboralFaa119: !esConvalidacion }
+      ),
+      fechaRevisionEntidad: !esConvalidacion
+        ? (resActual.fechaRevisionEntidad || aula.fechaEntregaExpediente || fechaEmisionTutor)
+        : resActual.fechaRevisionEntidad,
+      fechaRecepcionComision: resActual.fechaRecepcionComision || fechaEmisionTutor,
+      fechaResolucion: resActual.fechaResolucion || fechaAprobacionFinal,
+      fechaRecepcionDecano: !esConvalidacion
+        ? (resActual.fechaRecepcionDecano || fechaEmisionTutor)
+        : resActual.fechaRecepcionDecano,
+      fechaAutorizacionDecano: !esConvalidacion
+        ? fechaAprobacionFinal
+        : resActual.fechaAutorizacionDecano,
+      fechaRegistroSaew: !esConvalidacion
+        ? (resActual.fechaRegistroSaew || new Date(fechaAprobacionFinal.getTime() + 2 * 24 * 60 * 60 * 1000))
+        : resActual.fechaRegistroSaew,
+      nombrePresidenteComision:
+        resActual.nombrePresidenteComision ||
+        nombrePresidente ||
+        'Ing. Eduardo Mauricio Vásquez Falcones, MSc.',
+      cedulaPresidenteComision: resActual.cedulaPresidenteComision || '0603299058',
+      nombreDecano: resActual.nombreDecano || 'Dra. Ing. Eliana Jiménez Álvaro',
       revisadoPorAdmin: adminId
     };
 
