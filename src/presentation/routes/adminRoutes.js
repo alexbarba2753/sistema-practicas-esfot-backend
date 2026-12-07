@@ -27,6 +27,7 @@ router.patch('/usuarios/:id/estado', adminController.cambiarEstadoUsuario);
 router.post('/aulas-virtuales/laboral', uploadAulasArchivos, adminController.crearAulaLaboral);
 router.post('/aulas-virtuales/convalidaciones', uploadConvalidacionArchivos, adminController.crearAulaConvalidacion);
 router.get('/aulas-virtuales/pendientes-comision', adminController.listarExpedientesPendientesComision);
+router.post('/aulas-virtuales/:aulaId/validar-formulario', adminController.validarFormularioConvalidacion);
 router.put('/aulas-virtuales/:aulaId/formulario-pendiente', adminController.actualizarFormularioAdmin);
 router.post('/aulas-virtuales/:aulaId/comision-formulario', adminController.llenarComisionFormulario);
 router.put('/aulas-virtuales/:aulaId/comision-formulario', adminController.actualizarComisionFormulario);

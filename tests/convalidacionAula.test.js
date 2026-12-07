@@ -239,7 +239,12 @@ describe('Flujo completo de aulas temporales de Convalidacion (FCP_001A + Certif
     expect(aprobDocente.success).toBe(true);
     expect(formDoc.estado).toBe('aprobado_docente');
 
-    // 5. Admin llena campos verdes (Seccion 10 y 11), da veredicto final y sigue pudiendo editar tras cierre
+    // 5. Admin valida como ultima barrera, llena campos verdes (Seccion 10 y 11), da veredicto final y sigue pudiendo editar tras cierre
+    const valAdmin = await adminOrchestrator.validarFormularioConvalidacion('convAula1', 'admin1');
+    expect(valAdmin.success).toBe(true);
+    expect(valAdmin.totalErrores).toBe(valDoc.totalErrores);
+    expect(valAdmin.validadoPorDocente).toBe(true);
+
     const comLlena = await adminOrchestrator.llenarComisionFormulario('convAula1', 'admin1', {
       horasAprobadas: 96,
       observacionesComision: 'Aprobado en sesion ordinaria CPP.',

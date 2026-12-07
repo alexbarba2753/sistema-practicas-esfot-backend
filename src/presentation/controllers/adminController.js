@@ -266,6 +266,16 @@ export const adminController = {
     }
   },
 
+  async validarFormularioConvalidacion(req, res, next) {
+    try {
+      const { aulaId } = req.params;
+      const resultado = await adminOrchestrator.validarFormularioConvalidacion(aulaId, req.usuario.id);
+      res.json(resultado);
+    } catch (error) {
+      next(error);
+    }
+  },
+
   async llenarComisionFormulario(req, res, next) {
     try {
       const { aulaId } = req.params;

@@ -713,7 +713,7 @@ export const expedienteService = {
       textoCertificado
     });
 
-    if (formularioPendiente) {
+    if (formularioPendiente && (rol === ROLES.ESTUDIANTE || rol === ROLES.DOCENTE)) {
       if (rol === ROLES.ESTUDIANTE) {
         formularioPendiente.validadoPorEstudiante = true;
       } else if (rol === ROLES.DOCENTE) {

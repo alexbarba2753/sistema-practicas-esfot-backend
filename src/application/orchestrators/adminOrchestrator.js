@@ -76,6 +76,10 @@ export const adminOrchestrator = {
     return await expedienteService.actualizarFormularioAdmin(aulaId, datos);
   },
 
+  async validarFormularioConvalidacion(aulaId, adminId) {
+    return await expedienteService.validarFormularioConvalidacion(aulaId, adminId, ROLES.ADMINISTRADOR);
+  },
+
   // llena los campos verdes de la comision y decanato (secciones 10 y 11)
   async llenarComisionFormulario(aulaId, adminId, datos) {
     return await expedienteService.guardarComisionFormularioAdmin(aulaId, adminId, datos, false);
