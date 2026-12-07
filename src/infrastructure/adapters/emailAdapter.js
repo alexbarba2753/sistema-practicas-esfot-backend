@@ -62,7 +62,7 @@ export const emailAdapter = {
     const enlace = `${ENV.CLIENT_URL}/reset-password?token=${token}`;
     const asunto = 'Recuperación de contraseña - Sistema de Prácticas ESFOT';
     const textoPlano = [
-      'Sistema de Prácticas Preprofesionales - ESFOT (EPN)',
+      'Sistema de Prácticas y Convalidaciones - ESFOT (EPN)',
       '',
       'Has solicitado restablecer tu contraseña.',
       `Abre el siguiente enlace para crear una nueva contraseña (válido por 1 hora): ${enlace}`,
@@ -88,7 +88,7 @@ export const emailAdapter = {
                       Escuela Politécnica Nacional
                     </p>
                     <h1 style="margin: 6px 0 0 0; font-size: 20px; line-height: 1.3; color: #ffffff; font-weight: 700;">
-                      ESFOT - Sistema de Prácticas Preprofesionales
+                      ESFOT - Sistema de Prácticas y Convalidaciones
                     </h1>
                   </td>
                 </tr>
@@ -98,7 +98,7 @@ export const emailAdapter = {
                       Recuperación de contraseña
                     </h2>
                     <p style="margin: 0 0 14px 0; font-size: 15px; line-height: 1.6; color: #374151;">
-                      Recibimos una solicitud para restablecer la contraseña de tu cuenta en la plataforma de Prácticas Preprofesionales.
+                      Recibimos una solicitud para restablecer la contraseña de tu cuenta en la plataforma de Prácticas Preprofesionales y Convalidaciones.
                     </p>
                     <p style="margin: 0 0 24px 0; font-size: 15px; line-height: 1.6; color: #374151;">
                       Haz clic en el siguiente botón para definir una nueva contraseña:
@@ -169,11 +169,10 @@ export const emailAdapter = {
 
     const textoPlano = [
       'Escuela Politécnica Nacional - ESFOT',
-      'Sistema de Prácticas Preprofesionales',
+      'Sistema de Prácticas y Convalidaciones',
       '',
       `Estimado/a ${nombreDestinatario},`,
       `Le informamos que el formulario ${tipoFormulario} (${etiquetaModalidad}) del estudiante ${nombreEstudiante} con ${horasAprobadas} horas ha sido APROBADO por la Comisión de Prácticas Preprofesionales.`,
-      nombreAula ? `Aula: ${nombreAula}` : '',
       periodo ? `Periodo: ${periodo}` : '',
       `Modalidad: ${etiquetaModalidad}`,
       `Docente Tutor: ${nombreDocente}`,
@@ -189,15 +188,6 @@ export const emailAdapter = {
         <tr>
           <td style="padding: 10px 14px; font-size: 13px; color: #6b7280; border-top: 1px solid #e5e7eb;"><strong>Periodo:</strong></td>
           <td style="padding: 10px 14px; font-size: 13px; color: #1f2937; border-top: 1px solid #e5e7eb;">${periodo}</td>
-        </tr>
-      `
-      : '';
-
-    const filaAula = nombreAula
-      ? `
-        <tr>
-          <td style="padding: 10px 14px; font-size: 13px; color: #6b7280; border-top: 1px solid #e5e7eb;"><strong>Aula:</strong></td>
-          <td style="padding: 10px 14px; font-size: 13px; color: #1f2937; border-top: 1px solid #e5e7eb;">${nombreAula}</td>
         </tr>
       `
       : '';
@@ -229,7 +219,7 @@ export const emailAdapter = {
                       Escuela Politécnica Nacional
                     </p>
                     <h1 style="margin: 6px 0 0 0; font-size: 20px; line-height: 1.3; color: #ffffff; font-weight: 700;">
-                      ESFOT - Sistema de Prácticas Preprofesionales
+                      ESFOT - Sistema de Prácticas y Convalidaciones
                     </h1>
                   </td>
                 </tr>
@@ -260,7 +250,6 @@ export const emailAdapter = {
                         <td style="padding: 10px 14px; font-size: 13px; color: #6b7280; border-top: 1px solid #e5e7eb;"><strong>Modalidad:</strong></td>
                         <td style="padding: 10px 14px; font-size: 13px; color: #1f2937; border-top: 1px solid #e5e7eb;">${etiquetaModalidad}</td>
                       </tr>
-                      ${filaAula}
                       ${filaPeriodo}
                       <tr>
                         <td style="padding: 10px 14px; font-size: 13px; color: #6b7280; border-top: 1px solid #e5e7eb;"><strong>Carrera:</strong></td>
@@ -326,13 +315,12 @@ export const emailAdapter = {
 
     const textoPlano = [
       'Escuela Politécnica Nacional - ESFOT',
-      'Sistema de Prácticas Preprofesionales',
+      'Sistema de Prácticas y Convalidaciones',
       '',
       `Estimado/a ${nombreDestinatario},`,
       `Le informamos que al estudiante ${nombreEstudiante} se le ha asignado el docente tutor ${nombreDocente} para el proceso de ${tipoFormulario} (${etiquetaModalidad}).`,
       `Carrera: ${carrera || 'Desarrollo de Software'}`,
       periodo ? `Periodo: ${periodo}` : '',
-      nombreAula ? `Aula: ${nombreAula}` : '',
       '',
       'Ya pueden ingresar al sistema para continuar con las actividades correspondientes.'
     ]
@@ -357,7 +345,7 @@ export const emailAdapter = {
                       Escuela Politécnica Nacional
                     </p>
                     <h1 style="margin: 6px 0 0 0; font-size: 20px; line-height: 1.3; color: #ffffff; font-weight: 700;">
-                      ESFOT - Sistema de Prácticas Preprofesionales
+                      ESFOT - Sistema de Prácticas y Convalidaciones
                     </h1>
                   </td>
                 </tr>
@@ -399,10 +387,6 @@ export const emailAdapter = {
                       <tr>
                         <td style="padding: 10px 14px; font-size: 13px; color: #6b7280; border-top: 1px solid #e5e7eb;"><strong>Carrera:</strong></td>
                         <td style="padding: 10px 14px; font-size: 13px; color: #1f2937; border-top: 1px solid #e5e7eb;">${carrera || 'Desarrollo de Software'}</td>
-                      </tr>
-                      <tr>
-                        <td style="padding: 10px 14px; font-size: 13px; color: #6b7280; border-top: 1px solid #e5e7eb;"><strong>Aula:</strong></td>
-                        <td style="padding: 10px 14px; font-size: 13px; color: #1f2937; border-top: 1px solid #e5e7eb;">${nombreAula || 'Aula Virtual'}</td>
                       </tr>
                       <tr>
                         <td style="padding: 10px 14px; font-size: 13px; color: #6b7280; border-top: 1px solid #e5e7eb;"><strong>Periodo:</strong></td>
