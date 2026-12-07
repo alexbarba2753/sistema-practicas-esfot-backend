@@ -1660,20 +1660,11 @@ export const expedienteService = {
       });
     }
 
-    if (aula.modalidad === MODALIDADES.LABORAL) {
-      return await excelService.generarExcelInformeLaboral({
-        aula,
-        estudiante: aula.estudiante,
-        docente: aula.docenteTutor,
-        formularioPendiente: formPendiente
-      });
-    } else {
-      return await excelService.generarExcelInformeComunitario({
-        aula,
-        estudiante: aula.estudiante,
-        docente: aula.docenteTutor,
-        formularioPendiente: formPendiente
-      });
-    }
+    return await excelService.generarExcelInformeLaboral({
+      aula,
+      estudiante: aula.estudiante,
+      docente: aula.docenteTutor,
+      formularioPendiente: formPendiente
+    });
   }
 };

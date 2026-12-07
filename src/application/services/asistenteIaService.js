@@ -4,7 +4,6 @@ import { FuenteInstitucional } from '../../infrastructure/database/models/Fuente
 import { AulaVirtual } from '../../infrastructure/database/models/AulaVirtual.js';
 import { AulaConvalidacion } from '../../infrastructure/database/models/AulaConvalidacion.js';
 import { ActividadLaboral } from '../../infrastructure/database/models/ActividadLaboral.js';
-import { ActividadComunitaria } from '../../infrastructure/database/models/ActividadComunitaria.js';
 import { FormularioPendiente } from '../../infrastructure/database/models/FormularioPendiente.js';
 import { MODALIDADES } from '../../domain/constants/practicasConstants.js';
 import { actividadService } from './actividadService.js';
@@ -226,13 +225,8 @@ export const asistenteIaService = {
       );
     }
 
-    let actividades = [];
-    if (aula.modalidad === MODALIDADES.LABORAL) {
-      const registro = await ActividadLaboral.findOne({ aulaVirtual: aulaId });
-      actividades = [...(registro?.actividades || [])].sort((a, b) => new Date(a.fecha) - new Date(b.fecha));
-    } else {
-      actividades = await ActividadComunitaria.find({ aulaVirtual: aulaId }).sort({ fecha: 1 });
-    }
+    const registro = await ActividadLaboral.findOne({ aulaVirtual: aulaId });
+    const actividades = [...(registro?.actividades || [])].sort((a, b) => new Date(a.fecha) - new Date(b.fecha));
 
     if (actividades.length === 0) {
       throw errorHttp('No existen actividades registradas en la bitacora para generar el informe', 400);
@@ -241,23 +235,25 @@ export const asistenteIaService = {
     const totalHoras = resumenHoras.horasAprobadas;
     formulario.totalHoras = totalHoras;
 
-    const descripcionesUnicas = [...new Set(actividades.map((a) => (a.descripcion || '').trim()).filter(Boolean))];
     const bitacoraTexto = actividades
       .map((a, idx) => `${idx + 1}. (${a.horas}h) ${a.descripcion}`)
       .join('\n');
 
-    if (aula.modalidad === MODALIDADES.LABORAL) {
-      const { contextoMalla } = await obtenerContextoMallaCurricular(
-        aula.carrera || 'Desarrollo de Software'
-      );
+    if (aula.modalidad !== MODALIDADES.LABORAL) {
+      throw errorHttp('La generacion de borrador desde bitacora aplica unicamente a practicas laborales', 400);
+    }
 
-      const client = getGroqClient();
-      if (!client) {
-        throw errorHttp('El servicio de IA (Groq) no está configurado. Verifica GROQ_API_KEY.', 503);
-      }
+    const { contextoMalla } = await obtenerContextoMallaCurricular(
+      aula.carrera || 'Desarrollo de Software'
+    );
 
-      let generado = null;
-      try {
+    const client = getGroqClient();
+    if (!client) {
+      throw errorHttp('El servicio de IA (Groq) no está configurado. Verifica GROQ_API_KEY.', 503);
+    }
+
+    let generado = null;
+    try {
         const completion = await client.chat.completions.create({
           model: ENV.GROQ_MODEL || 'openai/gpt-oss-120b',
           response_format: { type: 'json_object' },
@@ -345,25 +341,6 @@ Genera el JSON siguiendo estas reglas estrictas (TODO redactado en PRIMERA PERSO
         message: 'Borrador del informe generado exitosamente con IA a partir de la bitácora',
         formulario: objForm
       };
-    }
-
-    const descripciones = descripcionesUnicas.join('. ');
-    formulario.contenidoIa.resumenActividades = descripciones.slice(0, 800);
-    formulario.contenidoIa.contribucionConocimientos =
-      'Las actividades técnicas permitieron consolidar el razonamiento lógico, diseño modular y aseguramiento de calidad del software en entornos reales.';
-    formulario.contenidoIa.resultadosAprendizaje =
-      'Capacidad para diseñar, desarrollar, verificar y documentar sistemas informáticos que resuelven necesidades institucionales.';
-    formulario.contenidoIa.asignaturasMalla =
-      'TDSD114 Fundamentos de Programación, TDSD214 Programación Orientada a Objetos, TDSD224 Bases de Datos, TDSD314 Ingeniería de Software.';
-    formulario.fechaGeneracionIa = new Date();
-
-    await formulario.save();
-
-    return {
-      success: true,
-      message: 'Borrador del informe generado exitosamente con el contenido tecnico de la bitacora',
-      formulario
-    };
   },
 
   // Mejora y amplia con IA la Seccion 6 del formulario FCP-001A de convalidacion usando el borrador y el certificado PDF

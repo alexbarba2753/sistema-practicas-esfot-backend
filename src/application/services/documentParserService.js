@@ -1,4 +1,3 @@
-import mammoth from 'mammoth';
 import { createRequire } from 'module';
 import ExcelJS from 'exceljs';
 import { createWorker } from 'tesseract.js';
@@ -216,18 +215,12 @@ function validarSinPlaceholders(texto, nombreDocumento) {
 }
 
 export const documentParserService = {
-  // Extrae texto plano a partir de un archivo Word (.docx), PDF o Excel
   async extraerTexto(buffer, nombreArchivo, mimeType = '') {
     if (!buffer || buffer.length === 0) {
       throw errorHttp('El archivo proporcionado se encuentra vacio', 400);
     }
 
     const nombreMin = (nombreArchivo || '').toLowerCase();
-
-    if (nombreMin.endsWith('.docx') || mimeType.includes('wordprocessingml')) {
-      const resultado = await mammoth.extractRawText({ buffer });
-      return resultado.value || '';
-    }
 
     if (nombreMin.endsWith('.pdf') || mimeType.includes('pdf')) {
       if (typeof pdfParseModule === 'function') {

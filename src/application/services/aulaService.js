@@ -165,7 +165,6 @@ export const aulaService = {
 
     const cartaFile = archivos?.cartaAceptacion?.[0] || null;
     const solicitudFile = archivos?.SolicitudPracticas?.[0] || null;
-    const archivoUnico = archivos?.documento?.[0] || (archivos?.buffer ? archivos : null);
 
     if (modalidad === MODALIDADES.LABORAL) {
       // Obligatorio: ambos PDFs (cartaAceptacion y SolicitudPracticas)
@@ -197,23 +196,6 @@ export const aulaService = {
         totalHorasPactadas: carta.totalHoras,
         areaAsignada: carta.areaAsignada || ''
       };
-    } else if (archivoUnico && archivoUnico.buffer) {
-      docInicial.nombreArchivo = archivoUnico.originalname || 'documento_inicial';
-      const texto = await documentParserService.extraerTexto(
-        archivoUnico.buffer,
-        archivoUnico.originalname,
-        archivoUnico.mimetype
-      );
-      docInicial.textoExtraido = texto.slice(0, 4000);
-
-      const nombreMin = (archivoUnico.originalname || '').toLowerCase();
-      if (nombreMin.endsWith('.xlsx') || nombreMin.endsWith('.xlsm')) {
-        docInicial.tipo = 'formulario_fcp_001a';
-        const datosExcel = await documentParserService.validarYProcesarExcelFcp001a(archivoUnico.buffer);
-        horasRequeridas = datosExcel.horasSolicitadas;
-        docInicial.horasExtraidas = horasRequeridas;
-        datosEmpresa.razonSocial = datosExcel.razonSocial || datosEmpresa.razonSocial;
-      }
     }
 
     if (!fInicio) fInicio = new Date();
@@ -301,6 +283,13 @@ export const aulaService = {
     const alumno = await Usuario.findById(estudiante);
     if (!alumno || alumno.rol !== ROLES.ESTUDIANTE) {
       throw errorHttp('El estudiante asignado no existe o no tiene el rol de estudiante', 400);
+    }
+
+    if (Array.isArray(archivos?.formularioFcp001a) && archivos.formularioFcp001a.length > 1) {
+      throw errorHttp("Solo se permite subir un archivo en el campo 'formularioFcp001a'", 400);
+    }
+    if (Array.isArray(archivos?.certificado) && archivos.certificado.length > 1) {
+      throw errorHttp("Solo se permite subir un archivo en el campo 'certificado'", 400);
     }
 
     const excelFile = archivos?.formularioFcp001a?.[0] || null;

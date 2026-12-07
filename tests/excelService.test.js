@@ -1,4 +1,5 @@
 import { describe, it, expect } from '@jest/globals';
+import ExcelJS from 'exceljs';
 import { excelService, limpiarTextoParaExcel } from '../src/application/services/excelService.js';
 
 describe('Servicio de generacion de reportes e informes en Excel', () => {
@@ -73,55 +74,12 @@ describe('Servicio de generacion de reportes e informes en Excel', () => {
       expect(resultado.filename).toContain('F_AA_119_Informe_Practicas_Laborales_1723456789.xlsx');
       expect(resultado.buffer).toBeDefined();
       expect(resultado.buffer.length).toBeGreaterThan(1000);
-    });
-  });
 
-  describe('generarExcelInformeComunitario', () => {
-    it('debe generar el buffer y el nombre oficial de archivo FCP_001A con datos de servicio comunitario', async () => {
-      const datosMock = {
-        aula: {
-          fechaInicio: new Date('2026-05-15'),
-          fechaFin: new Date('2026-07-20'),
-          horasRequeridas: 96
-        },
-        estudiante: {
-          nombres: 'Andrea',
-          apellidos: 'Salazar',
-          cedula: '1755667788',
-          correo: 'andrea.salazar@epn.edu.ec',
-          telefono: '0987654321'
-        },
-        docente: {
-          nombres: 'Dra. Patricia',
-          apellidos: 'Herrera',
-          cedula: '1709876543'
-        },
-        formularioPendiente: {
-          entidadReceptora: {
-            razonSocial: 'Fundacion Ayuda Social',
-            ruc: '1799887766001',
-            direccion: 'Centro Historico',
-            ciudad: 'Quito',
-            telefono: '022987654',
-            correo: 'info@ayudasocial.org',
-            tipoEntidad: 'ONG'
-          },
-          totalHoras: 96,
-          contenidoIa: {
-            resumenActividades: 'Capacitacion digital a personas de la tercera edad.',
-            contribucionConocimientos: 'Alfabetizacion tecnologica comunitaria.',
-            resultadosAprendizaje: 'Empatia social y comunicacion asertiva.',
-            asignaturasMalla: 'Sistemas de Informacion y Comunicacion Digital'
-          }
-        }
-      };
-
-      const resultado = await excelService.generarExcelInformeComunitario(datosMock);
-
-      expect(resultado).toBeDefined();
-      expect(resultado.filename).toContain('FCP_001A_Informe_Convalidacion_Comunitario_1755667788.xlsx');
-      expect(resultado.buffer).toBeDefined();
-      expect(resultado.buffer.length).toBeGreaterThan(1000);
+      const wb = new ExcelJS.Workbook();
+      await wb.xlsx.load(resultado.buffer);
+      const ws = wb.getWorksheet('FORMULARIO');
+      expect(ws.getCell('E49').value).toBe('1/6/2026');
+      expect(ws.getCell('H49').value).toBe('31/8/2026');
     });
   });
 });
