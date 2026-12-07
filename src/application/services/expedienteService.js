@@ -1491,7 +1491,7 @@ export const expedienteService = {
         fechaEntDecRaw,
         'fechaEntregaDecano'
       ).date;
-    } else if (!esConvalidacion && !nuevaRes.fechaRecepcionDecano) {
+    } else if (!esActualizacion && !nuevaRes.fechaRecepcionDecano) {
       nuevaRes.fechaRecepcionDecano = formulario.seguimientoTutor?.fechaRevisionTutor || nuevaRes.fechaRecepcionComision || new Date();
     }
 
@@ -1634,12 +1634,8 @@ export const expedienteService = {
         : resActual.fechaRevisionEntidad,
       fechaRecepcionComision: resActual.fechaRecepcionComision || fechaEmisionTutor,
       fechaResolucion: resActual.fechaResolucion || fechaAprobacionFinal,
-      fechaRecepcionDecano: !esConvalidacion
-        ? (resActual.fechaRecepcionDecano || fechaEmisionTutor)
-        : resActual.fechaRecepcionDecano,
-      fechaAutorizacionDecano: !esConvalidacion
-        ? fechaAprobacionFinal
-        : resActual.fechaAutorizacionDecano,
+      fechaRecepcionDecano: resActual.fechaRecepcionDecano || fechaEmisionTutor,
+      fechaAutorizacionDecano: fechaAprobacionFinal,
       fechaRegistroSaew: !esConvalidacion
         ? (resActual.fechaRegistroSaew || new Date(fechaAprobacionFinal.getTime() + 2 * 24 * 60 * 60 * 1000))
         : resActual.fechaRegistroSaew,
