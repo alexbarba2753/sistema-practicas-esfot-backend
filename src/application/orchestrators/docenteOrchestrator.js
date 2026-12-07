@@ -1,5 +1,6 @@
 import { expedienteService } from '../services/expedienteService.js';
 import { actividadService } from '../services/actividadService.js';
+import { ROLES } from '../../domain/constants/practicasConstants.js';
 
 // orquestador para coordinar las operaciones de revision y evaluacion del docente tutor
 export const docenteOrchestrator = {
@@ -41,6 +42,11 @@ export const docenteOrchestrator = {
   // permite al docente tutor corregir o ajustar datos del formulario/borrador entregado
   async actualizarFormularioPendiente(aulaId, docenteId, datos) {
     return await expedienteService.actualizarFormularioPendienteDocente(aulaId, docenteId, datos);
+  },
+
+  // valida todas las secciones y cruces del formulario FCP-001A antes de enviar al administrador
+  async validarFormularioConvalidacion(aulaId, docenteId) {
+    return await expedienteService.validarFormularioConvalidacion(aulaId, docenteId, ROLES.DOCENTE);
   },
 
   // registra las 3 actividades de seguimiento obligatorio y la evaluacion cualitativa del tutor (punto 6/9)

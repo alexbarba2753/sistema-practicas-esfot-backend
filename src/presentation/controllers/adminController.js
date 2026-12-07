@@ -264,5 +264,55 @@ export const adminController = {
     } catch (error) {
       next(error);
     }
+  },
+
+  async actualizarFormularioAdmin(req, res, next) {
+    try {
+      const { aulaId } = req.params;
+      const formulario = await adminOrchestrator.actualizarFormularioAdmin(aulaId, req.body);
+      res.json({
+        success: true,
+        message: 'Formulario actualizado correctamente por el administrador',
+        formulario
+      });
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  async llenarComisionFormulario(req, res, next) {
+    try {
+      const { aulaId } = req.params;
+      const resultado = await adminOrchestrator.llenarComisionFormulario(aulaId, req.usuario.id, req.body);
+      res.json(resultado);
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  async actualizarComisionFormulario(req, res, next) {
+    try {
+      const { aulaId } = req.params;
+      const resultado = await adminOrchestrator.actualizarComisionFormulario(aulaId, req.usuario.id, req.body);
+      res.json(resultado);
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  async descargarInforme(req, res, next) {
+    try {
+      const { aulaId } = req.params;
+      const { buffer, filename } = await adminOrchestrator.descargarInforme(aulaId, req.usuario.id);
+      res.setHeader(
+        'Content-Type',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+      );
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      res.setHeader('Content-Length', buffer.length);
+      return res.status(200).send(buffer);
+    } catch (error) {
+      next(error);
+    }
   }
 };

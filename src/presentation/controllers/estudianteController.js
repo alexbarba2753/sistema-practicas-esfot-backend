@@ -138,6 +138,16 @@ export const estudianteController = {
     }
   },
 
+  async validarFormularioConvalidacion(req, res, next) {
+    try {
+      const { aulaId } = req.params;
+      const resultado = await estudianteOrchestrator.validarFormularioConvalidacion(aulaId, req.usuario.id);
+      res.json(resultado);
+    } catch (error) {
+      next(error);
+    }
+  },
+
   async entregarExpediente(req, res, next) {
     try {
       const { aulaId } = req.params;

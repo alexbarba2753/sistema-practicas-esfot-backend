@@ -1,6 +1,7 @@
 import { expedienteService } from '../services/expedienteService.js';
 import { actividadService } from '../services/actividadService.js';
 import { asistenteIaService } from '../services/asistenteIaService.js';
+import { ROLES } from '../../domain/constants/practicasConstants.js';
 
 // orquestador para coordinar las operaciones que realiza el estudiante practicante
 export const estudianteOrchestrator = {
@@ -73,6 +74,11 @@ export const estudianteOrchestrator = {
   // mejora con IA los campos de la seccion 6 del formulario FCP-001A de convalidacion usando el certificado PDF
   async mejorarFormularioConvalidacionIA(aulaId, estudianteId) {
     return await asistenteIaService.mejorarFormularioConvalidacionIA(aulaId, estudianteId);
+  },
+
+  // valida todas las secciones, formatos, fechas, horas y cruces del formulario FCP-001A
+  async validarFormularioConvalidacion(aulaId, estudianteId) {
+    return await expedienteService.validarFormularioConvalidacion(aulaId, estudianteId, ROLES.ESTUDIANTE);
   },
 
   // hace la entrega formal del expediente al docente tutor una vez cumplidas las horas

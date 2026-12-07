@@ -2,6 +2,7 @@ import { usuarioService } from '../services/usuarioService.js';
 import { aulaService } from '../services/aulaService.js';
 import { fuenteService } from '../services/fuenteService.js';
 import { expedienteService } from '../services/expedienteService.js';
+import { ROLES } from '../../domain/constants/practicasConstants.js';
 
 // orquestador para coordinar las operaciones del administrador
 export const adminOrchestrator = {
@@ -72,6 +73,26 @@ export const adminOrchestrator = {
   // emite el dictamen final de la comision aprobando la practica o devolviendo al tutor con observaciones
   async dictamenFinalComision(aulaId, adminId, datos) {
     return await expedienteService.dictamenFinalComision(aulaId, adminId, datos);
+  },
+
+  // permite al administrador actualizar libremente cualquier campo del formulario (incluso con aula cerrada)
+  async actualizarFormularioAdmin(aulaId, datos) {
+    return await expedienteService.actualizarFormularioAdmin(aulaId, datos);
+  },
+
+  // llena los campos verdes de la comision y decanato (secciones 10 y 11)
+  async llenarComisionFormulario(aulaId, adminId, datos) {
+    return await expedienteService.guardarComisionFormularioAdmin(aulaId, adminId, datos, false);
+  },
+
+  // actualiza los campos verdes de la comision y decanato (incluso despues de emitir dictamen)
+  async actualizarComisionFormulario(aulaId, adminId, datos) {
+    return await expedienteService.guardarComisionFormularioAdmin(aulaId, adminId, datos, true);
+  },
+
+  // descarga el formulario excel actualizado por el administrador
+  async descargarInforme(aulaId, adminId) {
+    return await expedienteService.descargarInformeExcel(aulaId, adminId, ROLES.ADMINISTRADOR);
   },
 
   // procesa y sube un nuevo reglamento o normativa institucional dividiendolo en partes

@@ -28,6 +28,10 @@ router.post('/aulas-virtuales/laboral', uploadAulasArchivos, adminController.cre
 router.post('/aulas-virtuales/convalidaciones', uploadConvalidacionArchivos, adminController.crearAulaConvalidacion);
 router.post('/aulas-virtuales', uploadAulasArchivos, adminController.crearAula);
 router.get('/aulas-virtuales/pendientes-comision', adminController.listarExpedientesPendientesComision);
+router.put('/aulas-virtuales/:aulaId/formulario-pendiente', adminController.actualizarFormularioAdmin);
+router.post('/aulas-virtuales/:aulaId/comision-formulario', adminController.llenarComisionFormulario);
+router.put('/aulas-virtuales/:aulaId/comision-formulario', adminController.actualizarComisionFormulario);
+router.get('/aulas-virtuales/:aulaId/descargar-informe', adminController.descargarInforme);
 router.post('/aulas-virtuales/:aulaId/dictamen-comision', adminController.dictamenFinalComision);
 router.get('/aulas-virtuales', adminController.listarAulas);
 router.get('/aulas-virtuales/:id', adminController.obtenerAula);

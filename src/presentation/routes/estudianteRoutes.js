@@ -35,6 +35,7 @@ router.get('/aulas/:aulaId/formulario-pendiente', estudianteController.obtenerFo
 router.put('/aulas/:aulaId/formulario-pendiente', estudianteController.actualizarFormularioPendiente);
 router.post('/aulas/:aulaId/ia/generar-informe', estudianteController.generarBorradorInforme);
 router.post('/aulas/:aulaId/ia/mejorar-formulario', estudianteController.mejorarFormularioConvalidacionIA);
+router.post('/aulas/:aulaId/validar-formulario', estudianteController.validarFormularioConvalidacion);
 router.get('/aulas/:aulaId/descargar-informe', estudianteController.descargarInforme);
 
 // 7. Entrega formal del expediente
