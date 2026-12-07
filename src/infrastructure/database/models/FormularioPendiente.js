@@ -182,6 +182,7 @@ export function crearDefinicionFormulario() {
       unidadAcademica: { type: String, default: undefined },
       observacionesMejora: { type: String, default: '' },
       horasValidadasSugeridas: { type: Number, default: 0 },
+      horasValidadasSugeridasTexto: { type: String, default: '' },
       completadoPorTutor: { type: Boolean, default: false },
       fechaRecepcionTutor: { type: Date, default: null },
       fechaRevisionTutor: { type: Date, default: null }

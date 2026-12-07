@@ -4,7 +4,12 @@ import { FormularioPendiente } from '../../infrastructure/database/models/Formul
 import { FormularioAprobacion } from '../../infrastructure/database/models/FormularioAprobacion.js';
 import { ActividadLaboral } from '../../infrastructure/database/models/ActividadLaboral.js';
 import { Usuario } from '../../infrastructure/database/models/Usuario.js';
-import { ESTADOS_AULA, MODALIDADES, ROLES } from '../../domain/constants/practicasConstants.js';
+import {
+  ESTADOS_AULA,
+  HORAS_REGLAMENTARIAS,
+  MODALIDADES,
+  ROLES
+} from '../../domain/constants/practicasConstants.js';
 import { actividadService } from './actividadService.js';
 import { excelService } from './excelService.js';
 import { documentParserService } from './documentParserService.js';
@@ -13,6 +18,7 @@ import { errorHttp } from '../../domain/utils/errorHttp.js';
 import { validarYCalcularHorarioSemanal } from '../../domain/utils/validarHorario.js';
 import { esObjectIdValido } from '../../domain/utils/validadoresEntrada.js';
 import {
+  construirTextoSeccion7HorasEstandar,
   extraerNumeroHorasTexto,
   formatearFechaDDMMAAAA,
   parsearFechaDDMMAAAA,
@@ -1205,13 +1211,52 @@ export const expedienteService = {
         max: 80
       });
 
-      const horasValidadas = datos.horasValidadasSugeridas !== undefined
-        ? Number(datos.horasValidadasSugeridas)
-        : (formulario.totalHoras || aula.horasRequeridas);
+      const topeModalidad =
+        aula.modalidad === MODALIDADES.LABORAL
+          ? HORAS_REGLAMENTARIAS.LABORAL
+          : HORAS_REGLAMENTARIAS.COMUNITARIO;
+      const horasSolicitadas = Number(formulario.totalHoras || aula.horasRequeridas || 0);
+      const horasCertificado = Number(
+        formulario.horasCertificado || aula.certificadoPdf?.horasDetectadas || 0
+      );
+      const limitesCandidatos = [topeModalidad];
+      if (horasSolicitadas > 0) limitesCandidatos.push(horasSolicitadas);
+      if (horasCertificado > 0) limitesCandidatos.push(horasCertificado);
+      const horasPorDefecto = Math.min(...limitesCandidatos);
 
-      if (isNaN(horasValidadas) || horasValidadas <= 0) {
+      const horasValidadas = datos.horasValidadasSugeridas !== undefined
+        ? extraerNumeroHorasTexto(datos.horasValidadasSugeridas)
+        : horasPorDefecto;
+
+      if (!Number.isFinite(horasValidadas) || horasValidadas <= 0) {
         throw errorHttp('Las horas validadas sugeridas deben ser mayores a 0', 400);
       }
+
+      if (horasValidadas > topeModalidad) {
+        throw errorHttp(
+          `Las horas validadas sugeridas (${horasValidadas}h) no pueden superar el maximo reglamentario de ${topeModalidad} horas para modalidad ${aula.modalidad}`,
+          400
+        );
+      }
+
+      if (horasSolicitadas > 0 && horasValidadas > horasSolicitadas) {
+        throw errorHttp(
+          `Las horas validadas sugeridas (${horasValidadas}h) no pueden superar las ${horasSolicitadas} horas solicitadas en el formulario`,
+          400
+        );
+      }
+
+      if (horasCertificado > 0 && horasValidadas > horasCertificado) {
+        throw errorHttp(
+          `Las horas validadas sugeridas (${horasValidadas}h) no pueden superar las ${horasCertificado} horas del certificado adjunto`,
+          400
+        );
+      }
+
+      const horasValidadasSugeridasTexto = construirTextoSeccion7HorasEstandar(
+        horasValidadas,
+        aula.modalidad
+      );
 
       const fechaRecepcionTutor = datos.fechaRecepcionTutor
         ? parsearFechaDDMMAAAA(datos.fechaRecepcionTutor, 'fechaRecepcionTutor').date
@@ -1245,6 +1290,7 @@ export const expedienteService = {
           ? validarLongitudTexto(datos.observacionesMejora, { campo: 'observacionesMejora', min: 1, max: 1000 })
           : analisis,
         horasValidadasSugeridas: horasValidadas,
+        horasValidadasSugeridasTexto,
         completadoPorTutor: true,
         fechaRecepcionTutor,
         fechaRevisionTutor
@@ -1256,6 +1302,8 @@ export const expedienteService = {
       return {
         success: true,
         message: 'Seccion 9 y 11 del FCP-001A completadas por el docente tutor.',
+        horasValidadasSugeridas: horasValidadas,
+        horasValidadasSugeridasTexto,
         formulario
       };
     }
