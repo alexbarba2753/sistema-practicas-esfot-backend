@@ -1,6 +1,10 @@
 import { jest, describe, it, expect, afterEach } from '@jest/globals';
 import ExcelJS from 'exceljs';
 import { adminOrchestrator } from '../src/application/orchestrators/adminOrchestrator.js';
+import {
+  formatearFormularioConvalidacionFcp001aDto,
+  formatearFormularioLaboralFaa119Dto
+} from '../src/application/dtos/index.js';
 import { estudianteOrchestrator } from '../src/application/orchestrators/estudianteOrchestrator.js';
 import { docenteOrchestrator } from '../src/application/orchestrators/docenteOrchestrator.js';
 import { aulaService } from '../src/application/services/aulaService.js';
@@ -62,7 +66,7 @@ describe('Flujo completo de aulas temporales de Convalidacion (FCP_001A + Certif
     jest.spyOn(FormularioPendiente, 'findOneAndUpdate').mockResolvedValue({ _id: 'formConv1' });
     jest.spyOn(aulaService, 'obtenerAulaPorId').mockResolvedValue({
       _id: 'convAula1',
-      nombre: 'Convalidación Curso HTML',
+      nombre: 'Convalidación ESFOT',
       modalidad: 'laboral',
       horasRequeridas: 3.5
     });
@@ -72,12 +76,26 @@ describe('Flujo completo de aulas temporales de Convalidacion (FCP_001A + Certif
       certificado: [{ originalname: 'cert.pdf', mimetype: 'application/pdf', buffer: Buffer.from('y') }]
     };
 
+    await expect(
+      adminOrchestrator.crearAulaConvalidacion(
+        { nombre: 'Convalidación Curso HTML 2026-B', periodo: '2026-B', modalidad: 'laboral', carrera: 'Desarrollo de Software', docenteTutor: 'doc1', estudiante: 'est1' },
+        archivos
+      )
+    ).rejects.toMatchObject({ statusCode: 400 });
+
+    await expect(
+      adminOrchestrator.crearAulaConvalidacion(
+        { nombre: 'Convalidación ESFOT', periodo: '2026-B', modalidad: 'comunitario', carrera: 'Desarrollo de Software', docenteTutor: 'doc1', estudiante: 'est1' },
+        archivos
+      )
+    ).rejects.toMatchObject({ statusCode: 400 });
+
     const res1 = await adminOrchestrator.crearAulaConvalidacion(
-      { nombre: 'Convalidación Curso HTML', periodo: '2026-B', modalidad: 'laboral', carrera: 'Desarrollo de Software', docenteTutor: 'doc1', estudiante: 'est1' },
+      { nombre: 'Convalidación ESFOT', periodo: '2026-B', modalidad: 'laboral', carrera: 'Desarrollo de Software', docenteTutor: 'doc1', estudiante: 'est1' },
       archivos
     );
     const res2 = await adminOrchestrator.crearAulaConvalidacion(
-      { nombre: 'Convalidación Curso PHP', periodo: '2026-B', modalidad: 'laboral', carrera: 'Desarrollo de Software', docenteTutor: 'doc1', estudiante: 'est1' },
+      { nombre: 'Convalidación ESFOT', periodo: '2026-B', modalidad: 'servicioComunitario', carrera: 'Desarrollo de Software', docenteTutor: 'doc1', estudiante: 'est1' },
       archivos
     );
 
@@ -126,11 +144,12 @@ describe('Flujo completo de aulas temporales de Convalidacion (FCP_001A + Certif
   it('debe validar por estudiante/docente, permitir edicion admin libre tras cierre y generar Excel completo', async () => {
     const aulaDoc = {
       _id: 'convAula1',
-      nombre: 'Convalidación Comunitaria 2026',
+      nombre: 'Convalidación ESFOT',
+      periodo: '2026-B',
       carrera: 'Desarrollo de Software',
       estudiante: { _id: 'est1', nombres: 'Byron', apellidos: 'Loarte', cedula: '1754768990', correo: 'byron@epn.edu.ec', telefono: '0985510920' },
       docenteTutor: { _id: 'doc1', nombres: 'Fernando', apellidos: 'Gomez', correo: 'fernando@epn.edu.ec' },
-      modalidad: 'comunitario',
+      modalidad: 'servicioComunitario',
       horasRequeridas: 96,
       fechaInicio: new Date('2025-07-10T00:00:00Z'),
       fechaFin: new Date('2026-01-06T00:00:00Z'),
@@ -143,7 +162,7 @@ describe('Flujo completo de aulas temporales de Convalidacion (FCP_001A + Certif
       _id: 'formConv1',
       aulaVirtual: 'convAula1',
       estudiante: 'est1',
-      modalidad: 'comunitario',
+      modalidad: 'servicioComunitario',
       tipoAula: 'convalidacion',
       totalHoras: 96,
       estado: 'borrador',
@@ -390,7 +409,7 @@ describe('Flujo completo de aulas temporales de Convalidacion (FCP_001A + Certif
       _id: 'convAula2',
       docenteTutor: 'doc1',
       estudiante: 'est1',
-      modalidad: 'comunitario',
+      modalidad: 'servicioComunitario',
       estado: 'abierta',
       expedienteEntregado: true,
       save: jest.fn().mockResolvedValue(true)
@@ -430,7 +449,7 @@ describe('Flujo completo de aulas temporales de Convalidacion (FCP_001A + Certif
       _id: 'convAula3',
       docenteTutor: { _id: 'doc1', nombres: 'Byron', apellidos: 'Loarte' },
       estudiante: 'est1',
-      modalidad: 'comunitario',
+      modalidad: 'servicioComunitario',
       horasRequeridas: 96,
       estado: 'abierta',
       expedienteEntregado: true,
@@ -477,5 +496,57 @@ describe('Flujo completo de aulas temporales de Convalidacion (FCP_001A + Certif
     expect(resOk.horasValidadasSugeridas).toBe(72);
     expect(resOk.horasValidadasSugeridasTexto).toBe('72 horas de Prácticas de Servicio Comunitario');
     expect(mockForm.seguimientoTutor.horasValidadasSugeridasTexto).toBe('72 horas de Prácticas de Servicio Comunitario');
+  });
+
+  it('debe separar completamente los campos en DTO de FCP-001A vs F-AA-119', () => {
+    const formConvDto = formatearFormularioConvalidacionFcp001aDto(
+      {
+        _id: 'f1',
+        aulaVirtual: 'a1',
+        modalidad: 'servicioComunitario',
+        tipoAula: 'convalidacion',
+        estado: 'borrador',
+        totalHoras: 96,
+        horarioSemanal: { lunes: [{ horaInicio: '08:00', horaFin: '12:00' }], horasSemanales: 4 },
+        creditosAprobados: 90,
+        evaluacionCualitativa: { desempeno: 'Excelente' },
+        datosEstudiante: { nombresApellidos: 'Juan Perez', cedula: '1723456784' },
+        fechasConvalidacion: { fechaInicio: '10/07/2025', fechaFin: '06/01/2026', horasSolicitadasRaw: '96' }
+      },
+      { modalidad: 'servicioComunitario', carrera: 'Desarrollo de Software' }
+    );
+
+    expect(formConvDto.horarioSemanal).toBeUndefined();
+    expect(formConvDto.creditosAprobados).toBeUndefined();
+    expect(formConvDto.evaluacionCualitativa).toBeUndefined();
+    expect(formConvDto.datosPracticante).toBeUndefined();
+    expect(formConvDto.fechasConvalidacion.fechaInicio).toBe('10/07/2025');
+    expect(formConvDto.resolucionComision).toHaveProperty('horasAprobadasComunitarias');
+    expect(formConvDto.resolucionComision).not.toHaveProperty('horasAprobadasLaborales');
+
+    const formLabDto = formatearFormularioLaboralFaa119Dto(
+      {
+        _id: 'f2',
+        aulaVirtual: 'a2',
+        modalidad: 'laboral',
+        tipoAula: 'laboral',
+        estado: 'borrador',
+        totalHoras: 240,
+        creditosAprobados: 90,
+        horarioSemanal: { horasSemanales: 30, lunes: [{ horaInicio: '08:00', horaFin: '14:00' }] },
+        evaluacionCualitativa: { desempeno: 'Excelente' },
+        fechasConvalidacion: { fechaInicio: '10/07/2025' },
+        seccion1y2Marcas: ['F14']
+      },
+      { modalidad: 'laboral', carrera: 'Desarrollo de Software' }
+    );
+
+    expect(formLabDto.horarioSemanal).toBeDefined();
+    expect(formLabDto.horarioSemanal.horasSemanales).toBe(30);
+    expect(formLabDto.evaluacionCualitativa.desempeno).toBe('Excelente');
+    expect(formLabDto.fechasConvalidacion).toBeUndefined();
+    expect(formLabDto.declaracionResponsabilidad).toBeUndefined();
+    expect(formLabDto.seccion1y2Marcas).toBeUndefined();
+    expect(formLabDto.datosEstudiante).toBeUndefined();
   });
 });

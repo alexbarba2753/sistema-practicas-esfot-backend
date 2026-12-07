@@ -9,6 +9,10 @@ import { MODALIDADES } from '../../domain/constants/practicasConstants.js';
 import { actividadService } from './actividadService.js';
 import { errorHttp } from '../../domain/utils/errorHttp.js';
 import { construirTextoSeccion4Estandar } from '../../domain/utils/validarConvalidacionFcp001a.js';
+import {
+  formatearFormularioConvalidacionFcp001aDto,
+  formatearFormularioLaboralFaa119Dto
+} from '../dtos/index.js';
 
 let groqClient = null;
 const getGroqClient = () => {
@@ -328,18 +332,10 @@ Genera el JSON siguiendo estas reglas estrictas (TODO redactado en PRIMERA PERSO
 
       await formulario.save();
 
-      const objForm = typeof formulario.toObject === 'function' ? formulario.toObject() : { ...formulario };
-      objForm.contenidoIa = {
-        asignaturasUtilidad: formulario.contenidoIa.asignaturasUtilidad,
-        principalesActividades: formulario.contenidoIa.principalesActividades,
-        habilidadesAdquiridas: formulario.contenidoIa.habilidadesAdquiridas,
-        observacionesTemas: formulario.contenidoIa.observacionesTemas
-      };
-
       return {
         success: true,
         message: 'Borrador del informe generado exitosamente con IA a partir de la bitácora',
-        formulario: objForm
+        formulario: formatearFormularioLaboralFaa119Dto(formulario, aula)
       };
   },
 
@@ -487,7 +483,7 @@ Instrucciones estrictas para el JSON (TODO redactado en PRIMERA PERSONA DEL SING
     return {
       success: true,
       message: 'Seccion 6 del formulario FCP-001A mejorada y ampliada exitosamente con IA a partir del borrador y certificado',
-      formulario
+      formulario: formatearFormularioConvalidacionFcp001aDto(formulario, aula)
     };
   }
 };

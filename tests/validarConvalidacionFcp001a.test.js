@@ -31,7 +31,7 @@ describe('Validaciones especializadas FCP-001A Convalidacion', () => {
     it('construye los textos estandar correctamente para laboral y comunitario', () => {
       expect(
         construirTextoSeccion4Estandar({
-          modalidad: 'comunitario',
+          modalidad: 'servicioComunitario',
           areaOEmpresa: 'Dirección Financiera EPN',
           tituloCertificado: 'Gestión Documental',
           horasCertificado: 96
@@ -39,7 +39,7 @@ describe('Validaciones especializadas FCP-001A Convalidacion', () => {
       ).toBe('Certificado de Prácticas de Servicio Comunitario - Dirección Financiera EPN - Gestión Documental (96 horas)');
 
       expect(construirTextoSeccion7HorasEstandar(40, 'laboral')).toBe('40 horas de Prácticas Pre-Profesionales');
-      expect(construirTextoSeccion7HorasEstandar(96, 'comunitario')).toBe('96 horas de Prácticas de Servicio Comunitario');
+      expect(construirTextoSeccion7HorasEstandar(96, 'servicioComunitario')).toBe('96 horas de Prácticas de Servicio Comunitario');
     });
   });
 

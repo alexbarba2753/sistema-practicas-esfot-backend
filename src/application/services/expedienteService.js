@@ -17,6 +17,7 @@ import { emailAdapter } from '../../infrastructure/adapters/emailAdapter.js';
 import { errorHttp } from '../../domain/utils/errorHttp.js';
 import { validarYCalcularHorarioSemanal } from '../../domain/utils/validarHorario.js';
 import { esObjectIdValido } from '../../domain/utils/validadoresEntrada.js';
+import { formatearFormularioDto } from '../dtos/index.js';
 import {
   construirTextoSeccion7HorasEstandar,
   extraerNumeroHorasTexto,
@@ -389,137 +390,7 @@ async function buscarAulaDocente(aulaId, docenteId, { populate = false } = {}) {
 }
 
 function formatearDatosGeneralesFormulario(formulario, aula, esConvalidacionOpcional = null) {
-  const er = typeof formulario.entidadReceptora?.toObject === 'function'
-    ? formulario.entidadReceptora.toObject()
-    : (formulario.entidadReceptora || {});
-  const hs = typeof formulario.horarioSemanal?.toObject === 'function'
-    ? formulario.horarioSemanal.toObject()
-    : (formulario.horarioSemanal || {});
-  const ci = typeof formulario.contenidoIa?.toObject === 'function'
-    ? formulario.contenidoIa.toObject()
-    : (formulario.contenidoIa || {});
-  const est =
-    formulario.estudiante && typeof formulario.estudiante === 'object' && formulario.estudiante.nombres
-      ? formulario.estudiante
-      : aula?.estudiante && typeof aula.estudiante === 'object'
-      ? aula.estudiante
-      : {};
-  const emp = aula?.datosEmpresa || aula?.datosInstitucion || {};
-  const esConvalidacion = esConvalidacionOpcional !== null
-    ? esConvalidacionOpcional
-    : formulario.tipoAula === 'convalidacion';
-
-  const base = {
-    _id: formulario._id,
-    aulaVirtual: formulario.aulaVirtual?._id || formulario.aulaVirtual,
-    modalidad: formulario.modalidad,
-    tipoAula: esConvalidacion ? 'convalidacion' : 'laboral',
-    estado: formulario.estado,
-    entidadReceptora: {
-      razonSocial: er.razonSocial || emp.razonSocial || '',
-      ruc: er.ruc || emp.ruc || '',
-      direccion: er.direccion || emp.direccion || '',
-      correo: er.correo || emp.correo || '',
-      ciudad: er.ciudad || emp.ciudad || 'Quito',
-      telefono: er.telefono || emp.telefono || '',
-      celular: er.celular || emp.celular || '',
-      tipoEntidad: er.tipoEntidad || emp.tipoInstitucion || 'Privada',
-      responsable: er.responsable || emp.responsable || '',
-      areaAsignada: er.areaAsignada || emp.areaAsignada || '',
-      cedulaResponsable: er.cedulaResponsable || emp.cedulaResponsable || '',
-      ...(esConvalidacion
-        ? {
-            campoAmplio: er.campoAmplio || emp.campoAmplio || '',
-            campoEspecifico: er.campoEspecifico || emp.campoEspecifico || '',
-            codigoProyecto: er.codigoProyecto || emp.codigoProyecto || '',
-            nombreProyecto: er.nombreProyecto || emp.nombreProyecto || ''
-          }
-        : {})
-    },
-    datosPracticante: {
-      nombres: est.nombres || '',
-      apellidos: est.apellidos || '',
-      nombreCompleto: `${est.nombres || ''} ${est.apellidos || ''}`.trim(),
-      cedula: est.cedula || '',
-      creditosAprobados: formulario.creditosAprobados || 0
-    },
-    horarioSemanal: {
-      fechaInicio: aula?.fechaInicio || null,
-      fechaFin: aula?.fechaFin || null,
-      configurado: Boolean(hs && Number(hs.horasSemanales) > 0),
-      lunes: hs.lunes || [],
-      martes: hs.martes || [],
-      miercoles: hs.miercoles || [],
-      jueves: hs.jueves || [],
-      viernes: hs.viernes || [],
-      sabado: hs.sabado || [],
-      domingo: hs.domingo || [],
-      horasSemanales: hs.horasSemanales || 0,
-      horasProyectadas: hs.horasProyectadas || 0,
-      observacionesFechas: hs.observacionesFechas || '',
-      totalHoras: formulario.totalHoras || hs.horasProyectadas || 0
-    },
-    contenidoIa: esConvalidacion
-      ? {
-          resumenActividades: ci.resumenActividades || '',
-          contribucionConocimientos: ci.contribucionConocimientos || '',
-          resultadosAprendizaje: ci.resultadosAprendizaje || '',
-          asignaturasMalla: ci.asignaturasMalla || ''
-        }
-      : {
-          asignaturasUtilidad: ci.asignaturasUtilidad || '',
-          principalesActividades: ci.principalesActividades || '',
-          habilidadesAdquiridas: ci.habilidadesAdquiridas || '',
-          observacionesTemas: ci.observacionesTemas || ''
-        },
-    ultimaEdicionEstudiante: formulario.ultimaEdicionEstudiante || null
-  };
-
-  if (!esConvalidacion) {
-    const ec = formulario.evaluacionCualitativa || {};
-    base.evaluacionCualitativa = {
-      asistenciaPuntualidad: ec.asistenciaPuntualidad || '',
-      desempeno: ec.desempeno || '',
-      motivacion: ec.motivacion || '',
-      conocimientosDestrezas: ec.conocimientosDestrezas || ''
-    };
-  }
-
-  if (esConvalidacion) {
-    const de = formulario.datosEstudiante || {};
-    const fc = formulario.fechasConvalidacion || {};
-    const dr = formulario.declaracionResponsabilidad || {};
-
-    base.carrera = formulario.carrera || aula?.carrera || 'Desarrollo de Software';
-    base.documentacionSoporte = formulario.documentacionSoporte || '';
-    base.tituloCertificado = formulario.tituloCertificado || '';
-    base.horasCertificado = formulario.horasCertificado || aula?.certificadoPdf?.horasDetectadas || null;
-    base.seccion1y2Marcas = formulario.seccion1y2Marcas || aula?.seccion1y2Marcas || [];
-    base.datosEstudiante = {
-      nombresApellidos: de.nombresApellidos || base.datosPracticante.nombreCompleto,
-      cedula: de.cedula || base.datosPracticante.cedula,
-      correo: de.correo || est.correo || '',
-      telefono: de.telefono || '',
-      celular: de.celular || est.telefono || ''
-    };
-    base.fechasConvalidacion = {
-      fechaInicio: fc.fechaInicio || formatearFechaDDMMAAAA(aula?.fechaInicio),
-      fechaFin: fc.fechaFin || formatearFechaDDMMAAAA(aula?.fechaFin),
-      horasSolicitadasRaw: fc.horasSolicitadasRaw || (formulario.totalHoras ? String(formulario.totalHoras) : '')
-    };
-    base.declaracionResponsabilidad = {
-      nombresApellidos: dr.nombresApellidos || base.datosEstudiante.nombresApellidos,
-      cedula: dr.cedula || base.datosEstudiante.cedula,
-      fecha: dr.fecha || formatearFechaDDMMAAAA(formulario.fechaDeclaracion)
-    };
-    base.validadoPorEstudiante = Boolean(formulario.validadoPorEstudiante);
-    base.validadoPorDocente = Boolean(formulario.validadoPorDocente);
-    base.seccionesObservadas = formulario.seccionesObservadas || [];
-    base.seguimientoTutor = formulario.seguimientoTutor || null;
-    base.resolucionComision = formulario.resolucionComision || null;
-  }
-
-  return base;
+  return formatearFormularioDto(formulario, aula, esConvalidacionOpcional);
 }
 
 async function actualizarFechasAulaSiCorresponde(aula, aulaId, esConvalidacion, datos, formulario = null) {
@@ -1182,7 +1053,7 @@ export const expedienteService = {
         success: true,
         message: 'Expediente devuelto al estudiante para correcciones con observaciones del tutor',
         seccionesObservadas: formulario.seccionesObservadas || [],
-        formulario
+        formulario: formatearFormularioDto(formulario, aula, esConvalidacion)
       };
     }
 
@@ -1304,7 +1175,7 @@ export const expedienteService = {
         message: 'Seccion 9 y 11 del FCP-001A completadas por el docente tutor.',
         horasValidadasSugeridas: horasValidadas,
         horasValidadasSugeridasTexto,
-        formulario
+        formulario: formatearFormularioDto(formulario, aula, true)
       };
     }
 
@@ -1365,7 +1236,7 @@ export const expedienteService = {
     return {
       success: true,
       message: 'Seguimiento y evaluacion docente registrados. Formulario remitido a la Comision de Practicas (CPP).',
-      formulario
+      formulario: formatearFormularioDto(formulario, aula, false)
     };
   },
 
@@ -1675,6 +1546,8 @@ export const expedienteService = {
         nombreEstudiante,
         nombreDocente,
         tipoFormulario,
+        modalidad: aula.modalidad,
+        periodo: aula.periodo,
         horasAprobadas: horasFinales,
         carrera: aula.carrera,
         nombreAula: aula.nombre,
