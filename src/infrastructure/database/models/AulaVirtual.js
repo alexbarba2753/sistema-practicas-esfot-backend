@@ -1,5 +1,10 @@
 import mongoose from 'mongoose';
-import { MODALIDADES, ESTADOS_AULA, HORAS_REGLAMENTARIAS } from '../../../domain/constants/practicasConstants.js';
+import {
+  CARRERA_DEFECTO,
+  ESTADOS_AULA,
+  HORAS_REGLAMENTARIAS,
+  MODALIDADES
+} from '../../../domain/constants/practicasConstants.js';
 
 const aulaVirtualSchema = new mongoose.Schema(
   {
@@ -21,7 +26,7 @@ const aulaVirtualSchema = new mongoose.Schema(
     carrera: {
       type: String,
       trim: true,
-      default: 'Desarrollo de Software'
+      default: CARRERA_DEFECTO
     },
     docenteTutor: {
       type: mongoose.Schema.Types.ObjectId,
@@ -72,6 +77,20 @@ const aulaVirtualSchema = new mongoose.Schema(
       nombreArchivo: { type: String, default: '' },
       textoExtraido: { type: String, default: '' },
       horasExtraidas: { type: Number, default: null }
+    },
+    documentosIniciales: {
+      cartaAceptacion: {
+        nombreArchivo: { type: String, default: '' },
+        textoExtraido: { type: String, default: '' }
+      },
+      solicitudPracticas: {
+        nombreArchivo: { type: String, default: '' },
+        textoExtraido: { type: String, default: '' }
+      }
+    },
+    avisosLecturaDocumentos: {
+      type: [String],
+      default: []
     },
     datosEmpresa: {
       razonSocial: { type: String, default: '' },

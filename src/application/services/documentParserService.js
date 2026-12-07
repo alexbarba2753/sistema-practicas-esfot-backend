@@ -202,15 +202,18 @@ function mismasFechasUTC(d1, d2) {
   );
 }
 
+function detectarPlaceholders(texto = '') {
+  const textoMin = String(texto || '').toLowerCase();
+  return PLACEHOLDERS_PLANTILLA.filter((ph) => textoMin.includes(ph));
+}
+
 function validarSinPlaceholders(texto, nombreDocumento) {
-  const textoMin = texto.toLowerCase();
-  for (const ph of PLACEHOLDERS_PLANTILLA) {
-    if (textoMin.includes(ph)) {
-      throw errorHttp(
-        `El documento '${nombreDocumento}' aun contiene campos de plantilla o ejemplos sin llenar (${ph})`,
-        400
-      );
-    }
+  const encontrados = detectarPlaceholders(texto);
+  if (encontrados.length > 0) {
+    throw errorHttp(
+      `El documento '${nombreDocumento}' aun contiene campos de plantilla o ejemplos sin llenar (${encontrados[0]})`,
+      400
+    );
   }
 }
 
@@ -567,6 +570,230 @@ export const documentParserService = {
       textoCarta,
       textoSolicitud
     };
+  },
+
+  // Extrae datos de Carta de Aceptacion y Solicitud de Practicas sin bloquear la creacion del aula por inconsistencias
+  async procesarDocumentosCreacionAulaLaboral(cartaFile, solicitudFile) {
+    if (!cartaFile || !cartaFile.buffer) {
+      throw errorHttp('El archivo PDF en el campo "cartaAceptacion" es obligatorio', 400);
+    }
+    if (!solicitudFile || !solicitudFile.buffer) {
+      throw errorHttp('El archivo PDF en el campo "SolicitudPracticas" es obligatorio', 400);
+    }
+
+    const esPdfCarta =
+      (cartaFile.originalname || '').toLowerCase().endsWith('.pdf') ||
+      (cartaFile.mimetype || '').toLowerCase().includes('pdf');
+    const esPdfSolicitud =
+      (solicitudFile.originalname || '').toLowerCase().endsWith('.pdf') ||
+      (solicitudFile.mimetype || '').toLowerCase().includes('pdf');
+
+    if (!esPdfCarta) {
+      throw errorHttp('El archivo de "cartaAceptacion" debe estar en formato PDF (.pdf)', 400);
+    }
+    if (!esPdfSolicitud) {
+      throw errorHttp('El archivo de "SolicitudPracticas" debe estar en formato PDF (.pdf)', 400);
+    }
+
+    let textoCarta = '';
+    let textoSolicitud = '';
+    try {
+      textoCarta = await this.extraerTexto(cartaFile.buffer, cartaFile.originalname, 'application/pdf');
+    } catch {
+      textoCarta = '';
+    }
+    try {
+      textoSolicitud = await this.extraerTexto(solicitudFile.buffer, solicitudFile.originalname, 'application/pdf');
+    } catch {
+      textoSolicitud = '';
+    }
+
+    const { carta, solicitud, avisosLectura } = this.evaluarDocumentosLaborales(textoCarta, textoSolicitud);
+
+    return {
+      carta,
+      solicitud,
+      textoCarta,
+      textoSolicitud,
+      avisosLectura
+    };
+  },
+
+  // Evalua de forma no bloqueante ambos PDFs laborales (usado al crear aula para avisos y en validar-formulario para errores)
+  evaluarDocumentosLaborales(textoCarta = '', textoSolicitud = '', estudianteDb = null) {
+    const carta = this.analizarCartaAceptacion(textoCarta);
+    const solicitud = this.analizarSolicitudPracticas(textoSolicitud);
+    const avisosLectura = [];
+    const erroresDocumentos = [];
+
+    if (!String(textoCarta || '').trim()) {
+      avisosLectura.push(
+        'No se pudo leer texto de la Carta de Aceptación; llena o corrige manualmente los datos de la entidad receptora, fechas y horas.'
+      );
+      erroresDocumentos.push({
+        etiqueta: 'Carta de Aceptación (PDF)',
+        celda: 'PDF',
+        mensaje: 'No se pudo extraer texto legible de la Carta de Aceptación'
+      });
+    } else {
+      const phCarta = detectarPlaceholders(textoCarta);
+      if (phCarta.length > 0) {
+        erroresDocumentos.push({
+          etiqueta: 'Carta de Aceptación (PDF)',
+          celda: 'PDF',
+          mensaje: `La Carta de Aceptación aún contiene campos de plantilla sin llenar (${phCarta[0]})`
+        });
+      }
+      if (!carta.esCartaAceptacion) {
+        avisosLectura.push(
+          'La Carta de Aceptación no coincidió completamente con el formato oficial (CPP_ESFOT_001); verifica y completa manualmente los campos del formulario.'
+        );
+        erroresDocumentos.push({
+          etiqueta: 'Carta de Aceptación (PDF)',
+          celda: 'PDF',
+          mensaje: 'El PDF subido en cartaAceptacion no coincide con el formato oficial de Carta de Aceptación (CPP_ESFOT_001)'
+        });
+      }
+
+      const faltantesCarta = [];
+      if (!carta.razonSocial) faltantesCarta.push('Razón social');
+      if (!carta.responsable) faltantesCarta.push('Responsable de la entidad');
+      if (!carta.cedulaResponsable) faltantesCarta.push('Cédula del responsable');
+      if (!carta.areaAsignada) faltantesCarta.push('Área asignada');
+      if (!carta.fechaInicio || !carta.fechaFin) faltantesCarta.push('Fechas de inicio y fin');
+      if (!carta.totalHoras || carta.totalHoras <= 0) faltantesCarta.push('Total de horas pactadas');
+
+      if (faltantesCarta.length > 0) {
+        avisosLectura.push(
+          `No se lograron leer bien de la Carta de Aceptación: ${faltantesCarta.join(', ')}. Por favor complétalos o corrígelos en el formulario.`
+        );
+      }
+
+      if (carta.fechaInicio && carta.fechaFin && carta.fechaFin <= carta.fechaInicio) {
+        erroresDocumentos.push({
+          etiqueta: 'Fechas en Carta de Aceptación',
+          celda: 'PDF',
+          mensaje: 'En la Carta de Aceptación, la fecha fin debe ser posterior a la fecha de inicio'
+        });
+      }
+    }
+
+    if (!String(textoSolicitud || '').trim()) {
+      avisosLectura.push(
+        'No se pudo leer texto de la Solicitud de Prácticas; revisa que los datos del estudiante, empresa y período en el formulario sean correctos.'
+      );
+      erroresDocumentos.push({
+        etiqueta: 'Solicitud de Prácticas (PDF)',
+        celda: 'PDF',
+        mensaje: 'No se pudo extraer texto legible de la Solicitud de Prácticas'
+      });
+    } else {
+      const phSol = detectarPlaceholders(textoSolicitud);
+      if (phSol.length > 0) {
+        erroresDocumentos.push({
+          etiqueta: 'Solicitud de Prácticas (PDF)',
+          celda: 'PDF',
+          mensaje: `La Solicitud de Prácticas aún contiene campos de plantilla sin llenar (${phSol[0]})`
+        });
+      }
+      if (!solicitud.esSolicitudPracticas) {
+        avisosLectura.push(
+          'La Solicitud de Prácticas no coincidió completamente con el formato oficial (FP-001); verifica los datos ingresados.'
+        );
+        erroresDocumentos.push({
+          etiqueta: 'Solicitud de Prácticas (PDF)',
+          celda: 'PDF',
+          mensaje: 'El PDF subido en SolicitudPracticas no coincide con el formato oficial de Solicitud de Prácticas (FP-001)'
+        });
+      }
+
+      const faltantesSol = [];
+      if (!solicitud.cedulaEstudiante) faltantesSol.push('Cédula del estudiante');
+      if (!solicitud.razonSocial) faltantesSol.push('Empresa receptora');
+      if (!solicitud.fechaInicio || !solicitud.fechaFin) faltantesSol.push('Período (fecha inicio y fin)');
+
+      if (faltantesSol.length > 0) {
+        avisosLectura.push(
+          `No se lograron leer bien de la Solicitud de Prácticas: ${faltantesSol.join(', ')}. Verifica o corrige estos campos en el formulario.`
+        );
+      }
+
+      if (solicitud.fechaInicio && solicitud.fechaFin && solicitud.fechaFin <= solicitud.fechaInicio) {
+        erroresDocumentos.push({
+          etiqueta: 'Fechas en Solicitud de Prácticas',
+          celda: 'PDF',
+          mensaje: 'En la Solicitud de Prácticas, la fecha fin debe ser posterior a la fecha de inicio'
+        });
+      }
+    }
+
+    // Cruces entre Carta de Aceptacion, Solicitud de Practicas y BD
+    const cedulaDb = normalizarCedula(estudianteDb?.cedula || '');
+    if (carta.cedulaEstudiante && solicitud.cedulaEstudiante && carta.cedulaEstudiante !== solicitud.cedulaEstudiante) {
+      erroresDocumentos.push({
+        etiqueta: 'Cédula (Carta vs Solicitud)',
+        celda: 'PDF',
+        mensaje: `La cédula en Carta de Aceptación (${carta.cedulaEstudiante}) no coincide con la de Solicitud de Prácticas (${solicitud.cedulaEstudiante})`
+      });
+    }
+    if (cedulaDb && carta.cedulaEstudiante && carta.cedulaEstudiante !== cedulaDb) {
+      erroresDocumentos.push({
+        etiqueta: 'Cédula en Carta de Aceptación',
+        celda: 'PDF',
+        mensaje: `La cédula en la Carta de Aceptación (${carta.cedulaEstudiante}) no coincide con el estudiante registrado (${cedulaDb})`
+      });
+    }
+    if (cedulaDb && solicitud.cedulaEstudiante && solicitud.cedulaEstudiante !== cedulaDb) {
+      erroresDocumentos.push({
+        etiqueta: 'Cédula en Solicitud de Prácticas',
+        celda: 'PDF',
+        mensaje: `La cédula en la Solicitud de Prácticas (${solicitud.cedulaEstudiante}) no coincide con el estudiante registrado (${cedulaDb})`
+      });
+    }
+
+    if (
+      carta.fechaInicio &&
+      carta.fechaFin &&
+      solicitud.fechaInicio &&
+      solicitud.fechaFin &&
+      (!mismasFechasUTC(carta.fechaInicio, solicitud.fechaInicio) || !mismasFechasUTC(carta.fechaFin, solicitud.fechaFin))
+    ) {
+      erroresDocumentos.push({
+        etiqueta: 'Período (Carta vs Solicitud)',
+        celda: 'PDF',
+        mensaje: 'Las fechas de inicio y fin de la Carta de Aceptación no coinciden con las de la Solicitud de Prácticas'
+      });
+    }
+
+    if (carta.razonSocial && solicitud.razonSocial) {
+      const empCarta = normalizarEmpresa(carta.razonSocial);
+      const empSol = normalizarEmpresa(solicitud.razonSocial);
+      const coinciden =
+        empCarta === empSol ||
+        (empCarta.length >= 4 && empSol.includes(empCarta)) ||
+        (empSol.length >= 4 && empCarta.includes(empSol));
+      if (!coinciden) {
+        erroresDocumentos.push({
+          etiqueta: 'Empresa receptora (Carta vs Solicitud)',
+          celda: 'PDF',
+          mensaje: `La empresa en Carta de Aceptación ("${carta.razonSocial}") no coincide con la de Solicitud de Prácticas ("${solicitud.razonSocial}")`
+        });
+      }
+    }
+
+    if (carta.fechaInicio && carta.fechaFin && carta.fechaFin > carta.fechaInicio && carta.totalHoras > 0) {
+      const diasHabiles = contarDiasHabiles(carta.fechaInicio, carta.fechaFin);
+      const capacidadMaxima = diasHabiles * (carta.horasDiarias || 8);
+      if (carta.totalHoras > capacidadMaxima) {
+        erroresDocumentos.push({
+          etiqueta: 'Capacidad de horas vs período',
+          celda: 'PDF',
+          mensaje: `Las ${carta.totalHoras}h pactadas en la Carta superan la capacidad de ${diasHabiles} días hábiles a ${carta.horasDiarias || 8}h diarias (máximo ${capacidadMaxima}h)`
+        });
+      }
+    }
+
+    return { carta, solicitud, avisosLectura, erroresDocumentos };
   },
 
   // Extrae datos del formulario Excel FCP_001A verificando unicamentente que los campos amarillos esten llenos

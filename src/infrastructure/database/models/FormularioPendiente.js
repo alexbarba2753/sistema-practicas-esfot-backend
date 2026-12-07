@@ -59,6 +59,41 @@ export function crearDefinicionFormulario() {
       type: String,
       default: undefined
     },
+    modalidadEstudio: {
+      type: String,
+      default: undefined
+    },
+    fechasPractica: {
+      type: {
+        fechaInicio: { type: String, default: '' },
+        fechaFin: { type: String, default: '' }
+      },
+      default: undefined
+    },
+    relacionPractica: {
+      type: {
+        convenio: {
+          aplica: { type: Boolean, default: false },
+          codigo: { type: String, default: '' },
+          titulo: { type: String, default: '' }
+        },
+        proyectoInvestigacion: {
+          aplica: { type: Boolean, default: false },
+          codigo: { type: String, default: '' },
+          titulo: { type: String, default: '' }
+        },
+        proyectoVinculacion: {
+          aplica: { type: Boolean, default: false },
+          codigo: { type: String, default: '' },
+          titulo: { type: String, default: '' }
+        }
+      },
+      default: undefined
+    },
+    tutorRealizoSeguimiento: {
+      type: Boolean,
+      default: undefined
+    },
     documentacionSoporte: {
       type: String,
       default: undefined
@@ -136,10 +171,10 @@ export function crearDefinicionFormulario() {
     },
     evaluacionCualitativa: {
       type: {
-        asistenciaPuntualidad: { type: String, enum: ['Excelente', 'Muy Buena', 'Satisfactoria', 'Deficiente'] },
-        desempeno: { type: String, enum: ['Excelente', 'Muy Buena', 'Satisfactoria', 'Deficiente'] },
-        motivacion: { type: String, enum: ['Excelente', 'Muy Buena', 'Satisfactoria', 'Deficiente'] },
-        conocimientosDestrezas: { type: String, enum: ['Excelente', 'Muy Buena', 'Satisfactoria', 'Deficiente'] }
+        asistenciaPuntualidad: { type: String, default: '' },
+        desempeno: { type: String, default: '' },
+        motivacion: { type: String, default: '' },
+        conocimientosDestrezas: { type: String, default: '' }
       },
       default: undefined
     },
@@ -178,7 +213,13 @@ export function crearDefinicionFormulario() {
         aportaPerfilEgreso: { type: Boolean, default: true },
         recomiendaAprobacion: { type: Boolean, default: true }
       },
+      observacionesEvaluacionTutor: {
+        recomiendaEntidad: { type: String, default: '' },
+        aportaPerfilEgreso: { type: String, default: '' },
+        recomiendaAprobacion: { type: String, default: '' }
+      },
       nombreTutor: { type: String, default: undefined },
+      cedulaTutor: { type: String, default: undefined },
       unidadAcademica: { type: String, default: undefined },
       observacionesMejora: { type: String, default: '' },
       horasValidadasSugeridas: { type: Number, default: 0 },
@@ -194,11 +235,14 @@ export function crearDefinicionFormulario() {
       horasAprobadasLaborales: { type: Number, default: undefined },
       horasAprobadasComunitarias: { type: Number, default: undefined },
       observacionesComision: { type: String, default: '' },
+      fechaRevisionEntidad: { type: Date, default: null },
       fechaRecepcionComision: { type: Date, default: null },
       fechaResolucion: { type: Date, default: null },
       nombrePresidenteComision: { type: String, default: '' },
+      cedulaPresidenteComision: { type: String, default: '' },
       fechaRecepcionDecano: { type: Date, default: null },
       fechaAutorizacionDecano: { type: Date, default: null },
+      fechaRegistroSaew: { type: Date, default: null },
       nombreDecano: { type: String, default: '' },
       revisadoPorAdmin: { type: mongoose.Schema.Types.ObjectId, ref: 'Usuario', default: null }
     },

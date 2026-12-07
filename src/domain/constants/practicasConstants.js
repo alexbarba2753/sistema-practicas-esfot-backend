@@ -15,6 +15,7 @@ export const MODALIDADES = {
 };
 
 export const NOMBRE_AULA_CONVALIDACION = 'Convalidación ESFOT';
+export const NOMBRE_AULA_LABORAL = 'Prácticas Pre-Profesionales ESFOT';
 
 export const CARRERA_DEFECTO = '(RRA20) Desarrollo de Software';
 

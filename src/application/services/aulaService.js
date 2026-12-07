@@ -10,8 +10,10 @@ import {
   ESTADOS_AULA,
   HORAS_REGLAMENTARIAS,
   NOMBRE_AULA_CONVALIDACION,
+  NOMBRE_AULA_LABORAL,
   CARRERA_DEFECTO
 } from '../../domain/constants/practicasConstants.js';
+import { formatearFechaDDMMAAAA } from '../../domain/utils/validarConvalidacionFcp001a.js';
 import { errorHttp } from '../../domain/utils/errorHttp.js';
 import {
   escaparRegex,
@@ -33,6 +35,22 @@ function validarNombreAulaConvalidacion(nombre) {
     );
   }
   return NOMBRE_AULA_CONVALIDACION;
+}
+
+function validarNombreAulaLaboral(nombre) {
+  const limpio = String(nombre || '').trim();
+  const normalizado = limpio
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ');
+  if (normalizado !== 'practicas pre-profesionales esfot' && normalizado !== 'practicas preprofesionales esfot') {
+    throw errorHttp(
+      `El nombre del aula de practicas laborales debe tener exactamente el formato '${NOMBRE_AULA_LABORAL}'`,
+      400
+    );
+  }
+  return NOMBRE_AULA_LABORAL;
 }
 
 async function notificarCreacionAula({ aula, alumno, tutor, esConvalidacion }) {
@@ -114,7 +132,7 @@ export const aulaService = {
       throw errorHttp('Nombre, periodo, docente tutor y estudiante son obligatorios', 400);
     }
 
-    const nombreEstandar = validarNombreAulaConvalidacion(nombre);
+    const nombreEstandar = validarNombreAulaLaboral(nombre);
     validarLongitudTexto(periodo, { campo: 'periodo', min: 4, max: 30 });
     if (carrera !== undefined) {
       validarLongitudTexto(carrera, { campo: 'carrera', min: 3, max: 120, permitirVacio: true });
@@ -188,49 +206,72 @@ export const aulaService = {
 
     const cartaFile = archivos?.cartaAceptacion?.[0] || null;
     const solicitudFile = archivos?.SolicitudPracticas?.[0] || null;
+    let documentosIniciales = {
+      cartaAceptacion: { nombreArchivo: '', textoExtraido: '' },
+      solicitudPracticas: { nombreArchivo: '', textoExtraido: '' }
+    };
+    let avisosLecturaDocumentos = [];
 
     if (modalidad === MODALIDADES.LABORAL) {
-      // Obligatorio: ambos PDFs (cartaAceptacion y SolicitudPracticas)
-      const validacion = await documentParserService.validarDocumentosCreacionAula(
+      const procesado = await documentParserService.procesarDocumentosCreacionAulaLaboral(
         cartaFile,
-        solicitudFile,
-        alumno
+        solicitudFile
       );
 
-      const { carta, textoCarta, textoSolicitud } = validacion;
-      horasRequeridas = carta.totalHoras;
-      fInicio = carta.fechaInicio;
-      fFin = carta.fechaFin;
+      const { carta, solicitud, textoCarta, textoSolicitud, avisosLectura } = procesado;
+      if (carta.totalHoras && carta.totalHoras > 0) {
+        horasRequeridas = carta.totalHoras;
+      }
+      if (carta.fechaInicio || solicitud.fechaInicio) {
+        fInicio = carta.fechaInicio || solicitud.fechaInicio;
+      }
+      if (carta.fechaFin || solicitud.fechaFin) {
+        fFin = carta.fechaFin || solicitud.fechaFin;
+      }
 
       docInicial = {
         tipo: 'carta_aceptacion',
         nombreArchivo: `${cartaFile.originalname} | ${solicitudFile.originalname}`,
-        textoExtraido: `${textoCarta}\n\n--- SOLICITUD ---\n${textoSolicitud}`.slice(0, 4000),
-        horasExtraidas: carta.totalHoras
+        textoExtraido: `${textoCarta}\n\n--- SOLICITUD ---\n${textoSolicitud}`.slice(0, 6000),
+        horasExtraidas: carta.totalHoras || null
       };
+      documentosIniciales = {
+        cartaAceptacion: {
+          nombreArchivo: cartaFile.originalname || 'cartaAceptacion.pdf',
+          textoExtraido: String(textoCarta || '').slice(0, 8000)
+        },
+        solicitudPracticas: {
+          nombreArchivo: solicitudFile.originalname || 'SolicitudPracticas.pdf',
+          textoExtraido: String(textoSolicitud || '').slice(0, 8000)
+        }
+      };
+      avisosLecturaDocumentos = avisosLectura || [];
 
       datosEmpresa = {
-        razonSocial: carta.razonSocial,
+        razonSocial: carta.razonSocial || solicitud.razonSocial || datos.razonSocial || '',
         responsable: carta.responsable || datos.responsable || '',
         cargo: carta.cargoResponsable || datos.cargo || '',
         cargoEstudiante: carta.cargoEstudiante || datos.cargoEstudiante || '',
         cedulaResponsable: carta.cedulaResponsable || datos.cedulaResponsable || '',
         horasDiarias: carta.horasDiarias || 8,
-        totalHorasPactadas: carta.totalHoras,
-        areaAsignada: carta.areaAsignada || ''
+        totalHorasPactadas: carta.totalHoras || null,
+        areaAsignada: carta.areaAsignada || datos.areaAsignada || ''
       };
     }
 
-    if (!fInicio) fInicio = new Date();
+    if (!fInicio || isNaN(fInicio.getTime())) fInicio = new Date();
     if (!fFin || isNaN(fFin.getTime()) || fFin <= fInicio) {
-      throw errorHttp('La fecha fin debe ser valida y posterior a la fecha de inicio', 400);
+      fFin = new Date(fInicio.getTime() + 60 * 24 * 60 * 60 * 1000);
     }
 
+    const carreraFinal = carrera && String(carrera).trim() ? String(carrera).trim() : CARRERA_DEFECTO;
+    const nombreCompletoEst = [alumno.nombres, alumno.apellidos].filter(Boolean).join(' ').trim();
+
     const nuevaAula = new AulaVirtual({
-      nombre: nombre.trim(),
+      nombre: nombreEstandar,
       periodo: periodo.trim(),
       modalidad,
-      carrera: carrera && String(carrera).trim() ? String(carrera).trim() : CARRERA_DEFECTO,
+      carrera: carreraFinal,
       docenteTutor: tutor._id,
       estudiante: alumno._id,
       horasRequeridas,
@@ -238,12 +279,13 @@ export const aulaService = {
       fechaFin: fFin,
       estado: ESTADOS_AULA.ABIERTA,
       documentoInicial: docInicial,
+      documentosIniciales,
+      avisosLecturaDocumentos,
       datosEmpresa
     });
 
     await nuevaAula.save();
 
-    // Inicializar FormularioPendiente prellenado con datos de empresa y horas
     await FormularioPendiente.findOneAndUpdate(
       { aulaVirtual: nuevaAula._id },
       {
@@ -252,13 +294,37 @@ export const aulaService = {
           estudiante: alumno._id,
           modalidad,
           tipoAula: 'laboral',
+          carrera: carreraFinal,
+          modalidadEstudio: 'PRESENCIAL',
           totalHoras: 0,
           creditosAprobados: 0,
+          datosEstudiante: {
+            nombresApellidos: nombreCompletoEst,
+            cedula: alumno.cedula || ''
+          },
+          declaracionResponsabilidad: {
+            nombresApellidos: nombreCompletoEst,
+            cedula: alumno.cedula || ''
+          },
+          fechasPractica: {
+            fechaInicio: formatearFechaDDMMAAAA(fInicio),
+            fechaFin: formatearFechaDDMMAAAA(fFin)
+          },
+          relacionPractica: {
+            convenio: { aplica: false, codigo: '', titulo: '' },
+            proyectoInvestigacion: { aplica: false, codigo: '', titulo: '' },
+            proyectoVinculacion: { aplica: false, codigo: '', titulo: '' }
+          },
+          tutorRealizoSeguimiento: true,
           entidadReceptora: {
             razonSocial: datosEmpresa.razonSocial || '',
             areaAsignada: datosEmpresa.areaAsignada || '',
             responsable: datosEmpresa.responsable || '',
-            cedulaResponsable: datosEmpresa.cedulaResponsable || ''
+            cedulaResponsable: datosEmpresa.cedulaResponsable || '',
+            tipoEntidad: '',
+            ciudad: '',
+            campoAmplio: 'TECNOLOGIAS DE LA INFORMACION Y LA COMUNICACION (TIC)',
+            campoEspecifico: 'Tecnologías de la información y la comunicación (TIC)'
           },
           contenidoIa: {
             asignaturasUtilidad: '',
