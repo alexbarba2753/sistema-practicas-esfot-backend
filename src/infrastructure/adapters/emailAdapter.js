@@ -1,6 +1,11 @@
 import sgMail from '@sendgrid/mail';
 import { ENV } from '../config/env.js';
 import { errorHttp } from '../../domain/utils/errorHttp.js';
+import { MODALIDADES } from '../../domain/constants/practicasConstants.js';
+
+function etiquetaModalidadLegible(modalidad) {
+  return modalidad === MODALIDADES.COMUNITARIO ? 'Servicio Comunitario' : 'Prácticas Laborales';
+}
 
 async function enviarCorreoSendGrid({ destinatario, asunto, textoPlano, html }) {
   const apiKey = ENV.SENDGRID_API_KEY?.trim();
@@ -146,12 +151,15 @@ export const emailAdapter = {
     nombreEstudiante,
     nombreDocente,
     tipoFormulario,
+    modalidad,
+    periodo,
     horasAprobadas,
     carrera,
     nombreAula,
     observaciones,
     fechaResolucion = new Date()
   }) {
+    const etiquetaModalidad = etiquetaModalidadLegible(modalidad);
     const fechaTexto = new Date(fechaResolucion).toLocaleDateString('es-EC', {
       year: 'numeric',
       month: 'long',
@@ -164,7 +172,10 @@ export const emailAdapter = {
       'Sistema de Prácticas Preprofesionales',
       '',
       `Estimado/a ${nombreDestinatario},`,
-      `Le informamos que el formulario ${tipoFormulario} del estudiante ${nombreEstudiante} con ${horasAprobadas} horas ha sido APROBADO por la Comisión de Prácticas Preprofesionales.`,
+      `Le informamos que el formulario ${tipoFormulario} (${etiquetaModalidad}) del estudiante ${nombreEstudiante} con ${horasAprobadas} horas ha sido APROBADO por la Comisión de Prácticas Preprofesionales.`,
+      nombreAula ? `Aula: ${nombreAula}` : '',
+      periodo ? `Periodo: ${periodo}` : '',
+      `Modalidad: ${etiquetaModalidad}`,
       `Docente Tutor: ${nombreDocente}`,
       `Carrera: ${carrera || 'ESFOT'}`,
       `Fecha de resolución: ${fechaTexto}`,
@@ -172,6 +183,24 @@ export const emailAdapter = {
     ]
       .filter(Boolean)
       .join('\n');
+
+    const filaPeriodo = periodo
+      ? `
+        <tr>
+          <td style="padding: 10px 14px; font-size: 13px; color: #6b7280; border-top: 1px solid #e5e7eb;"><strong>Periodo:</strong></td>
+          <td style="padding: 10px 14px; font-size: 13px; color: #1f2937; border-top: 1px solid #e5e7eb;">${periodo}</td>
+        </tr>
+      `
+      : '';
+
+    const filaAula = nombreAula
+      ? `
+        <tr>
+          <td style="padding: 10px 14px; font-size: 13px; color: #6b7280; border-top: 1px solid #e5e7eb;"><strong>Aula:</strong></td>
+          <td style="padding: 10px 14px; font-size: 13px; color: #1f2937; border-top: 1px solid #e5e7eb;">${nombreAula}</td>
+        </tr>
+      `
+      : '';
 
     const filaObservaciones = observaciones
       ? `
@@ -224,8 +253,18 @@ export const emailAdapter = {
                     </p>
                     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color: #f9fafb; border: 1px solid #e5e7eb; border-radius: 8px; overflow: hidden; margin-bottom: 22px;">
                       <tr>
-                        <td style="padding: 10px 14px; font-size: 13px; color: #6b7280; width: 38%;"><strong>Formulario:</strong></td>
+                        <td style="padding: 10px 14px; font-size: 13px; color: #6b7280; width: 38%;"><strong>Proceso / Formulario:</strong></td>
                         <td style="padding: 10px 14px; font-size: 13px; color: #1f2937; font-weight: 600;">${tipoFormulario}</td>
+                      </tr>
+                      <tr>
+                        <td style="padding: 10px 14px; font-size: 13px; color: #6b7280; border-top: 1px solid #e5e7eb;"><strong>Modalidad:</strong></td>
+                        <td style="padding: 10px 14px; font-size: 13px; color: #1f2937; border-top: 1px solid #e5e7eb;">${etiquetaModalidad}</td>
+                      </tr>
+                      ${filaAula}
+                      ${filaPeriodo}
+                      <tr>
+                        <td style="padding: 10px 14px; font-size: 13px; color: #6b7280; border-top: 1px solid #e5e7eb;"><strong>Carrera:</strong></td>
+                        <td style="padding: 10px 14px; font-size: 13px; color: #1f2937; border-top: 1px solid #e5e7eb;">${carrera || 'ESFOT'}</td>
                       </tr>
                       <tr>
                         <td style="padding: 10px 14px; font-size: 13px; color: #6b7280; border-top: 1px solid #e5e7eb;"><strong>Estudiante:</strong></td>
@@ -238,10 +277,6 @@ export const emailAdapter = {
                       <tr>
                         <td style="padding: 10px 14px; font-size: 13px; color: #6b7280; border-top: 1px solid #e5e7eb;"><strong>Horas Aprobadas:</strong></td>
                         <td style="padding: 10px 14px; font-size: 13px; color: #166534; font-weight: 700; border-top: 1px solid #e5e7eb;">${horasAprobadas} horas</td>
-                      </tr>
-                      <tr>
-                        <td style="padding: 10px 14px; font-size: 13px; color: #6b7280; border-top: 1px solid #e5e7eb;"><strong>Carrera / Aula:</strong></td>
-                        <td style="padding: 10px 14px; font-size: 13px; color: #1f2937; border-top: 1px solid #e5e7eb;">${carrera || 'ESFOT'}${nombreAula ? ` — ${nombreAula}` : ''}</td>
                       </tr>
                       <tr>
                         <td style="padding: 10px 14px; font-size: 13px; color: #6b7280; border-top: 1px solid #e5e7eb;"><strong>Fecha de Resolución:</strong></td>
@@ -286,8 +321,7 @@ export const emailAdapter = {
     nombreAula,
     periodo
   }) {
-    const etiquetaModalidad =
-      modalidad === 'comunitario' ? 'Servicio Comunitario' : 'Prácticas Laborales';
+    const etiquetaModalidad = etiquetaModalidadLegible(modalidad);
     const asunto = `Asignación de ${tipoFormulario} - Sistema de Prácticas ESFOT`;
 
     const textoPlano = [
@@ -367,8 +401,12 @@ export const emailAdapter = {
                         <td style="padding: 10px 14px; font-size: 13px; color: #1f2937; border-top: 1px solid #e5e7eb;">${carrera || 'Desarrollo de Software'}</td>
                       </tr>
                       <tr>
-                        <td style="padding: 10px 14px; font-size: 13px; color: #6b7280; border-top: 1px solid #e5e7eb;"><strong>Aula / Periodo:</strong></td>
-                        <td style="padding: 10px 14px; font-size: 13px; color: #1f2937; border-top: 1px solid #e5e7eb;">${nombreAula || 'Aula Virtual'}${periodo ? ` (${periodo})` : ''}</td>
+                        <td style="padding: 10px 14px; font-size: 13px; color: #6b7280; border-top: 1px solid #e5e7eb;"><strong>Aula:</strong></td>
+                        <td style="padding: 10px 14px; font-size: 13px; color: #1f2937; border-top: 1px solid #e5e7eb;">${nombreAula || 'Aula Virtual'}</td>
+                      </tr>
+                      <tr>
+                        <td style="padding: 10px 14px; font-size: 13px; color: #6b7280; border-top: 1px solid #e5e7eb;"><strong>Periodo:</strong></td>
+                        <td style="padding: 10px 14px; font-size: 13px; color: #1f2937; border-top: 1px solid #e5e7eb;">${periodo || 'Vigente'}</td>
                       </tr>
                     </table>
                     <p style="margin: 0; font-size: 13px; line-height: 1.5; color: #6b7280;">
