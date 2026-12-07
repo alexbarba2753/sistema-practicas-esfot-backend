@@ -157,20 +157,7 @@ export const adminController = {
         success: true,
         message: 'Documento normativo procesado, fragmentado e indexado exitosamente para la IA',
         totalFragmentos,
-        datos: fuente,
-        fuente: {
-          id: fuente._id?.toString() || fuente.id,
-          _id: fuente._id,
-          titulo: fuente.titulo,
-          categoria: fuente.categoria,
-          descripcion: fuente.descripcion,
-          version: fuente.version,
-          activo: fuente.activo,
-          enlaceUrl: fuente.enlaceUrl,
-          totalFragmentos,
-          createdAt: fuente.createdAt,
-          updatedAt: fuente.updatedAt
-        }
+        datos: fuente
       });
     } catch (error) {
       next(error);
@@ -183,8 +170,7 @@ export const adminController = {
       res.json({
         success: true,
         total: fuentes.length,
-        datos: fuentes,
-        fuentes: fuentes
+        datos: fuentes
       });
     } catch (error) {
       next(error);
@@ -196,8 +182,7 @@ export const adminController = {
       const fuente = await adminOrchestrator.obtenerFuente(req.params.id);
       res.json({
         success: true,
-        datos: fuente,
-        fuente: fuente
+        datos: fuente
       });
     } catch (error) {
       next(error);
@@ -210,8 +195,7 @@ export const adminController = {
       res.json({
         success: true,
         message: 'Fuente institucional actualizada correctamente',
-        datos: fuente,
-        fuente: fuente
+        datos: fuente
       });
     } catch (error) {
       next(error);

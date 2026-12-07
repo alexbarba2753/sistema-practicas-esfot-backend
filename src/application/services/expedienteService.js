@@ -509,14 +509,7 @@ export const expedienteService = {
       expedienteEntregado: aula.expedienteEntregado,
       docenteTutor: aula.docenteTutor,
       certificadoPdf: aula.certificadoPdf?.nombreArchivo || '',
-      datosInstitucion: aula.datosInstitucion || {},
-      resumenHoras: {
-        horasAprobadas: aula.horasRequeridas,
-        horasPendientes: 0,
-        horasRequeridas: aula.horasRequeridas,
-        porcentajeCompletado: 100,
-        cumplioRequisito: true
-      }
+      datosInstitucion: aula.datosInstitucion || {}
     }));
 
     const todas = [...aulasConProgreso, ...aulasConvFormateadas];
@@ -835,14 +828,7 @@ export const expedienteService = {
       expedienteEntregado: aula.expedienteEntregado,
       estudiante: aula.estudiante,
       certificadoPdf: aula.certificadoPdf?.nombreArchivo || '',
-      datosInstitucion: aula.datosInstitucion || {},
-      resumenHoras: {
-        horasAprobadas: aula.horasRequeridas,
-        horasPendientes: 0,
-        horasRequeridas: aula.horasRequeridas,
-        porcentajeCompletado: 100,
-        cumplioRequisito: true
-      }
+      datosInstitucion: aula.datosInstitucion || {}
     }));
 
     const todas = [...aulasConProgreso, ...aulasConvFormateadas];
@@ -860,21 +846,7 @@ export const expedienteService = {
 
     const formulario = await FormularioPendiente.findOne({ aulaVirtual: aulaId });
     const actaAprobacion = await FormularioAprobacion.findOne({ aulaVirtual: aulaId });
-
-    let resumen;
-    let horasConvalidadas = 0;
-    if (esConvalidacion) {
-      resumen = {
-        horasAprobadas: aula.horasRequeridas,
-        horasPendientes: 0,
-        horasRequeridas: aula.horasRequeridas,
-        porcentajeCompletado: 100,
-        cumplioRequisito: true
-      };
-      horasConvalidadas = aula.horasRequeridas;
-    } else {
-      resumen = await actividadService.calcularHorasAula(aulaId);
-    }
+    const resumen = esConvalidacion ? undefined : await actividadService.calcularHorasAula(aulaId);
 
     return {
       success: true,
@@ -896,8 +868,7 @@ export const expedienteService = {
         certificadoPdf: esConvalidacion ? aula.certificadoPdf : undefined,
         datosInstitucion: esConvalidacion ? aula.datosInstitucion : undefined,
         resumenHoras: resumen,
-        horasConvalidadas,
-        formularioPendiente: formulario,
+        formularioPendiente: formulario ? formatearFormularioDto(formulario, aula, esConvalidacion) : null,
         actaAprobacion
       }
     };
@@ -1053,7 +1024,6 @@ export const expedienteService = {
       return {
         success: true,
         message: 'Expediente devuelto al estudiante para correcciones con observaciones del tutor',
-        seccionesObservadas: formulario.seccionesObservadas || [],
         formulario: formatearFormularioDto(formulario, aula, esConvalidacion)
       };
     }
@@ -1174,8 +1144,6 @@ export const expedienteService = {
       return {
         success: true,
         message: 'Seccion 9 y 11 del FCP-001A completadas por el docente tutor.',
-        horasValidadasSugeridas: horasValidadas,
-        horasValidadasSugeridasTexto,
         formulario: formatearFormularioDto(formulario, aula, true)
       };
     }
