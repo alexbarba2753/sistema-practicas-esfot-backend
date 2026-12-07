@@ -2,6 +2,11 @@ import path from 'path';
 import fs from 'fs';
 import ExcelJS from 'exceljs';
 import { errorHttp } from '../../domain/utils/errorHttp.js';
+import {
+  construirTextoSeccion4Estandar,
+  construirTextoSeccion7HorasEstandar,
+  formatearFechaDDMMAAAA
+} from '../../domain/utils/validarConvalidacionFcp001a.js';
 
 const TEMPLATES_DIR = path.join(process.cwd(), 'documentacion');
 const DESCARGAS_DIR = path.join(process.cwd(), 'archivos_descargados');
@@ -97,6 +102,43 @@ function normalizarTablasWorkbook(workbook) {
   }
 }
 
+function formatearFechaSoloDia(fecha) {
+  if (!fecha) return '';
+  const d = new Date(fecha);
+  if (isNaN(d.getTime())) return '';
+  return d.toLocaleDateString('es-EC', { timeZone: 'UTC' });
+}
+
+function formatearFechaLocal(fecha) {
+  if (!fecha) return '';
+  const d = new Date(fecha);
+  if (isNaN(d.getTime())) return '';
+  return d.toLocaleDateString('es-EC', { timeZone: 'America/Guayaquil' });
+}
+
+function formatearFechaFlexible(fecha) {
+  if (!fecha) return '';
+  const d = new Date(fecha);
+  if (isNaN(d.getTime())) return '';
+  const esMedianocheUtc =
+    d.getUTCHours() === 0 &&
+    d.getUTCMinutes() === 0 &&
+    d.getUTCSeconds() === 0 &&
+    d.getUTCMilliseconds() === 0;
+  return esMedianocheUtc ? formatearFechaSoloDia(d) : formatearFechaLocal(d);
+}
+
+function obtenerTelefonoFijoEstudiante(datosEstudiante, celularRegistrado = '') {
+  const tel = String(datosEstudiante?.telefono || '').trim();
+  if (!tel) return '';
+  const digitosTel = tel.replace(/\D/g, '');
+  const digitosCel = String(celularRegistrado || '').replace(/\D/g, '');
+  if (digitosTel && digitosCel && digitosTel === digitosCel) {
+    return '';
+  }
+  return tel;
+}
+
 export const excelService = {
   // Genera el archivo Excel F_AA_119 para practicas empresariales y laborales
   async generarExcelInformeLaboral({ aula, estudiante, docente, formularioPendiente }) {
@@ -154,10 +196,10 @@ export const excelService = {
     // 5. Actividades desarrolladas
     worksheet.getCell('D47').value = entidad.areaAsignada || 'Desarrollo de Software / TI';
     if (aula?.fechaInicio) {
-      worksheet.getCell('E49').value = new Date(aula.fechaInicio).toLocaleDateString('es-EC');
+      worksheet.getCell('E49').value = formatearFechaSoloDia(aula.fechaInicio);
     }
     if (aula?.fechaFin) {
-      worksheet.getCell('H49').value = new Date(aula.fechaFin).toLocaleDateString('es-EC');
+      worksheet.getCell('H49').value = formatearFechaSoloDia(aula.fechaFin);
     }
 
     const horario = formularioPendiente?.horarioSemanal || {};
@@ -295,7 +337,7 @@ export const excelService = {
         if (actsSeg[idx]) {
           if (actsSeg[idx].actividad) worksheet.getCell(`A${fila}`).value = actsSeg[idx].actividad;
           if (actsSeg[idx].fecha) {
-            worksheet.getCell(`D${fila}`).value = new Date(actsSeg[idx].fecha).toLocaleDateString('es-EC');
+            worksheet.getCell(`D${fila}`).value = formatearFechaFlexible(actsSeg[idx].fecha);
           }
           if (actsSeg[idx].resultados) worksheet.getCell(`F${fila}`).value = actsSeg[idx].resultados;
         }
@@ -315,7 +357,7 @@ export const excelService = {
 
     // 8. Firmas de responsabilidad: izquierda Tutor EPN (fecha cuando aprueba el tutor), derecha Entidad Receptora
     if ((formularioPendiente?.estado === 'aprobado_docente' || formularioPendiente?.estado === 'aprobado') && seg.fechaRevisionTutor) {
-      worksheet.getCell('C99').value = new Date(seg.fechaRevisionTutor).toLocaleDateString('es-EC');
+      worksheet.getCell('C99').value = formatearFechaLocal(seg.fechaRevisionTutor);
     }
     if (nombreCompletoDocente) worksheet.getCell('B103').value = nombreCompletoDocente;
     if (docente?.cedula) worksheet.getCell('B104').value = docente.cedula;
@@ -357,7 +399,7 @@ export const excelService = {
     worksheet.getCell('C26').value = nombreCompletoEstudiante;
     worksheet.getCell('C27').value = estudiante?.cedula || '';
     worksheet.getCell('C28').value = estudiante?.correo || '';
-    worksheet.getCell('H28').value = estudiante?.telefono || '';
+    worksheet.getCell('H28').value = '';
     worksheet.getCell('J28').value = estudiante?.telefono || '';
 
     // 4. Documentacion soporte
@@ -400,17 +442,17 @@ export const excelService = {
 
     // 7. Fechas y horas reportadas
     if (aula?.fechaInicio) {
-      worksheet.getCell('C58').value = new Date(aula.fechaInicio).toLocaleDateString('es-EC');
+      worksheet.getCell('C58').value = formatearFechaSoloDia(aula.fechaInicio);
     }
     if (aula?.fechaFin) {
-      worksheet.getCell('H58').value = new Date(aula.fechaFin).toLocaleDateString('es-EC');
+      worksheet.getCell('H58').value = formatearFechaSoloDia(aula.fechaFin);
     }
     worksheet.getCell('C59').value = formularioPendiente?.totalHoras || aula?.horasRequeridas || 96;
 
     // 8. Responsabilidad de la declaracion
     worksheet.getCell('B63').value = nombreCompletoEstudiante;
     worksheet.getCell('I63').value = estudiante?.cedula || '';
-    worksheet.getCell('B65').value = new Date().toLocaleDateString('es-EC');
+    worksheet.getCell('B65').value = formatearFechaLocal(new Date());
 
     // 9. Dictamen inicial del tutor academico
     if (nombreCompletoDocente) worksheet.getCell('C68').value = nombreCompletoDocente;
@@ -447,11 +489,22 @@ export const excelService = {
     const nombreCompletoDocente = docente ? `${docente?.nombres || ''} ${docente?.apellidos || ''}`.trim() : '';
     const entidad = formularioPendiente?.entidadReceptora || {};
     const contenido = formularioPendiente?.contenidoIa || {};
+    const datosEst = formularioPendiente?.datosEstudiante || {};
+    const declResp = formularioPendiente?.declaracionResponsabilidad || {};
+    const fechasConv = formularioPendiente?.fechasConvalidacion || {};
+
+    const escribirCelda = (ref, valor, { bold = false, horizontal = 'left', vertical = 'middle', wrapText = true } = {}) => {
+      const cell = worksheet.getCell(ref);
+      cell.value = valor;
+      cell.font = { name: 'Tahoma', size: 9, bold, color: { argb: 'FF000000' } };
+      cell.alignment = { wrapText, vertical, horizontal };
+    };
 
     // Cabecera: Unidad academica y carrera
-    worksheet.getCell('A4').value = 'ESCUELA DE FORMACIÓN DE TECNÓLOGOS';
-    if (aula?.carrera) {
-      worksheet.getCell('C5').value = aula.carrera;
+    escribirCelda('A4', 'ESCUELA DE FORMACIÓN DE TECNÓLOGOS', { bold: true });
+    const carreraTexto = formularioPendiente?.carrera || aula?.carrera;
+    if (carreraTexto) {
+      escribirCelda('C5', carreraTexto);
     }
 
     // Secciones 1 y 2: Marcar X en las casillas seleccionadas por el estudiante
@@ -462,37 +515,51 @@ export const excelService = {
           : [aula?.modalidad === 'laboral' ? 'A14' : 'F14']);
 
     for (const ref of marcas) {
-      const c = worksheet.getCell(ref);
-      c.value = 'X';
-      c.font = { name: 'Tahoma', size: 9, bold: true, color: { argb: 'FF000000' } };
-      c.alignment = { vertical: 'middle', horizontal: 'center' };
+      escribirCelda(ref, 'X', { bold: true, horizontal: 'center', vertical: 'middle', wrapText: false });
     }
 
     // Seccion 3: Datos del estudiante
-    worksheet.getCell('C26').value = nombreCompletoEstudiante;
-    worksheet.getCell('C27').value = estudiante?.cedula || '';
-    worksheet.getCell('C28').value = estudiante?.correo || '';
-    worksheet.getCell('H28').value = estudiante?.telefono || '';
-    worksheet.getCell('J28').value = estudiante?.telefono || '';
+    const nombreSec3 = datosEst.nombresApellidos || nombreCompletoEstudiante;
+    const cedulaSec3 = datosEst.cedula || estudiante?.cedula || '';
+    const correoSec3 = datosEst.correo || estudiante?.correo || '';
+    const telSec3 = datosEst.telefono || obtenerTelefonoFijoEstudiante(datosEst, estudiante?.telefono) || 'N/A';
+    const celSec3 = datosEst.celular || estudiante?.telefono || 'N/A';
 
-    // Seccion 4: Documentacion soporte
-    worksheet.getCell('A31').value =
+    escribirCelda('C26', nombreSec3);
+    escribirCelda('C27', cedulaSec3);
+    escribirCelda('C28', correoSec3);
+    escribirCelda('H28', telSec3);
+    escribirCelda('J28', celSec3);
+
+    // Seccion 4: Documentacion soporte estandarizada
+    const horasCert =
+      formularioPendiente?.horasCertificado ||
+      aula?.certificadoPdf?.horasDetectadas ||
+      formularioPendiente?.totalHoras ||
+      aula?.horasRequeridas;
+    const sec4Texto =
       formularioPendiente?.documentacionSoporte ||
-      'Se adjunta el certificado de respaldo en formato PDF correspondiente a las actividades declaradas.';
+      construirTextoSeccion4Estandar({
+        modalidad: aula?.modalidad,
+        areaOEmpresa: entidad.razonSocial || aula?.datosInstitucion?.razonSocial,
+        tituloCertificado: formularioPendiente?.tituloCertificado,
+        horasCertificado: horasCert
+      });
+    escribirCelda('A31', sec4Texto, { vertical: 'top' });
 
     // Seccion 5: Informacion de la institucion
-    if (entidad.razonSocial) worksheet.getCell('C34').value = entidad.razonSocial;
-    if (entidad.ruc) worksheet.getCell('C35').value = entidad.ruc;
-    if (entidad.direccion) worksheet.getCell('C36').value = entidad.direccion;
-    if (entidad.ciudad) worksheet.getCell('B37').value = entidad.ciudad;
-    if (entidad.telefono) worksheet.getCell('H37').value = entidad.telefono;
-    if (entidad.celular) worksheet.getCell('J37').value = entidad.celular;
-    if (entidad.correo) worksheet.getCell('D38').value = entidad.correo;
-    if (entidad.tipoEntidad) worksheet.getCell('D39').value = entidad.tipoEntidad;
-    if (entidad.campoAmplio) worksheet.getCell('D40').value = entidad.campoAmplio;
-    if (entidad.campoEspecifico) worksheet.getCell('D41').value = entidad.campoEspecifico;
-    if (entidad.codigoProyecto) worksheet.getCell('D42').value = entidad.codigoProyecto;
-    if (entidad.nombreProyecto) worksheet.getCell('H42').value = entidad.nombreProyecto;
+    if (entidad.razonSocial) escribirCelda('C34', entidad.razonSocial);
+    if (entidad.ruc) escribirCelda('C35', entidad.ruc);
+    if (entidad.direccion) escribirCelda('C36', entidad.direccion);
+    if (entidad.ciudad) escribirCelda('B37', entidad.ciudad);
+    if (entidad.telefono) escribirCelda('H37', entidad.telefono);
+    if (entidad.celular) escribirCelda('J37', entidad.celular);
+    if (entidad.correo) escribirCelda('D38', entidad.correo);
+    if (entidad.tipoEntidad) escribirCelda('D39', entidad.tipoEntidad);
+    if (entidad.campoAmplio) escribirCelda('D40', entidad.campoAmplio);
+    if (entidad.campoEspecifico) escribirCelda('D41', entidad.campoEspecifico);
+    escribirCelda('D42', entidad.codigoProyecto || 'N/A');
+    escribirCelda('H42', entidad.nombreProyecto || 'N/A');
 
     // Seccion 6: Informacion de las actividades realizadas (mejorada por IA / editada)
     const calcularLineasEnvueltas = (texto = '', ancho = 100) =>
@@ -503,10 +570,7 @@ export const excelService = {
     const inyectarCeldaTexto = (ref, fila, texto) => {
       if (!texto) return;
       const textoLimpio = limpiarTextoParaExcel(texto);
-      const cell = worksheet.getCell(ref);
-      cell.value = textoLimpio;
-      cell.font = { name: 'Tahoma', size: 9, color: { argb: 'FF000000' } };
-      cell.alignment = { wrapText: true, vertical: 'top', horizontal: 'left' };
+      escribirCelda(ref, textoLimpio, { vertical: 'top', horizontal: 'left' });
       const lineas = calcularLineasEnvueltas(textoLimpio, 100);
       worksheet.getRow(fila).height = Math.max(45, lineas * 14 + 12);
     };
@@ -525,82 +589,109 @@ export const excelService = {
       worksheet.getRow(54).height = Math.max(45, lineas * 14 + 12);
     }
 
-    // Seccion 7: Informacion adicional
-    if (aula?.fechaInicio) {
-      worksheet.getCell('C58').value = new Date(aula.fechaInicio).toLocaleDateString('es-EC');
+    // Seccion 7: Informacion adicional (fechas DD/MM/AAAA y estandar de horas)
+    const fechaIniTxt = fechasConv.fechaInicio || formatearFechaDDMMAAAA(aula?.fechaInicio);
+    const fechaFinTxt = fechasConv.fechaFin || formatearFechaDDMMAAAA(aula?.fechaFin);
+    if (fechaIniTxt) {
+      escribirCelda('C58', fechaIniTxt, { horizontal: 'center' });
     }
-    if (aula?.fechaFin) {
-      worksheet.getCell('H58').value = new Date(aula.fechaFin).toLocaleDateString('es-EC');
+    if (fechaFinTxt) {
+      escribirCelda('H58', fechaFinTxt, { horizontal: 'center' });
     }
     const horasFinales = formularioPendiente?.totalHoras || aula?.horasRequeridas || 0;
-    worksheet.getCell('C59').value = horasFinales;
+    escribirCelda('C59', construirTextoSeccion7HorasEstandar(horasFinales, aula?.modalidad));
 
-    // Seccion 8: Responsabilidad y consentimiento
-    worksheet.getCell('B63').value = nombreCompletoEstudiante;
-    worksheet.getCell('I63').value = estudiante?.cedula || '';
-    const fechaDecl = formularioPendiente?.fechaDeclaracion || new Date();
-    worksheet.getCell('B65').value = new Date(fechaDecl).toLocaleDateString('es-EC');
+    // Seccion 8: Responsabilidad y consentimiento (H65 Firma permanece vacio)
+    escribirCelda('B63', declResp.nombresApellidos || nombreSec3);
+    escribirCelda('I63', declResp.cedula || cedulaSec3);
+    const fechaDeclTxt =
+      declResp.fecha ||
+      formatearFechaDDMMAAAA(formularioPendiente?.fechaDeclaracion || new Date());
+    escribirCelda('B65', fechaDeclTxt, { horizontal: 'center' });
 
-    // Seccion 9: Informe del Tutor EPN (cuando ha sido completado por el docente)
+    // Seccion 9 y 11 azul: Informe del Tutor EPN
     const seg = formularioPendiente?.seguimientoTutor || {};
+    const nombreTutorFinal = seg.nombreTutor || nombreCompletoDocente;
     if (seg.completadoPorTutor) {
-      if (nombreCompletoDocente) worksheet.getCell('B68').value = nombreCompletoDocente;
-      worksheet.getCell('G68').value = seg.unidadAcademica || 'ESFOT';
+      if (nombreTutorFinal) escribirCelda('B68', nombreTutorFinal);
+      escribirCelda('G68', seg.unidadAcademica || 'ESFOT');
 
       const evalT = seg.evaluacionCualitativaTutor || {};
       const q1 = evalT.recomiendaEntidad !== false;
       const q2 = evalT.aportaPerfilEgreso !== false;
       const q3 = evalT.recomiendaAprobacion !== false;
 
-      worksheet.getCell('H69').value = q1 ? 'X' : '';
-      worksheet.getCell('J69').value = q1 ? '' : 'X';
-      worksheet.getCell('H70').value = q2 ? 'X' : '';
-      worksheet.getCell('J70').value = q2 ? '' : 'X';
-      worksheet.getCell('H71').value = q3 ? 'X' : '';
-      worksheet.getCell('J71').value = q3 ? '' : 'X';
+      escribirCelda('H69', q1 ? 'X' : '', { bold: true, horizontal: 'center' });
+      escribirCelda('J69', q1 ? '' : 'X', { bold: true, horizontal: 'center' });
+      escribirCelda('H70', q2 ? 'X' : '', { bold: true, horizontal: 'center' });
+      escribirCelda('J70', q2 ? '' : 'X', { bold: true, horizontal: 'center' });
+      escribirCelda('H71', q3 ? 'X' : '', { bold: true, horizontal: 'center' });
+      escribirCelda('J71', q3 ? '' : 'X', { bold: true, horizontal: 'center' });
 
       const analisis = seg.observacionesPlan || seg.observacionesMejora || '';
       if (analisis) {
         inyectarCeldaTexto('A73', 73, analisis);
       }
-      worksheet.getCell('E74').value = seg.horasValidadasSugeridas || horasFinales;
+      escribirCelda('E74', seg.horasValidadasSugeridas || horasFinales, { horizontal: 'center' });
     }
 
-    // Seccion 10: Resolucion de la Comision de Practicas Preprofesionales (CPP)
+    const estaAprobadoTutor =
+      formularioPendiente?.estado === 'aprobado_docente' || formularioPendiente?.estado === 'aprobado';
+
+    const fechaRecepTutorTxt = formatearFechaDDMMAAAA(
+      seg.fechaRecepcionTutor || aula?.fechaEntregaExpediente
+    );
+    if (fechaRecepTutorTxt) {
+      escribirCelda('C83', fechaRecepTutorTxt, { horizontal: 'center' });
+    }
+    if ((seg.completadoPorTutor || estaAprobadoTutor) && seg.fechaRevisionTutor) {
+      escribirCelda('C84', formatearFechaDDMMAAAA(seg.fechaRevisionTutor), { horizontal: 'center' });
+    }
+    if (nombreTutorFinal) {
+      escribirCelda('B88', nombreTutorFinal);
+    }
+
+    // Seccion 10 y 11 verde: Comision de Practicas Preprofesionales y Decano/Director
     const resCom = formularioPendiente?.resolucionComision || {};
-    if (resCom.avalaAprobacion === true) {
+    if (resCom.avalaAprobacion === true || resCom.completadoPorAdmin === true) {
       if (aula?.modalidad === 'laboral') {
-        worksheet.getCell('C78').value = resCom.horasAprobadasLaborales ?? horasFinales;
+        escribirCelda('C78', resCom.horasAprobadasLaborales ?? horasFinales, { horizontal: 'center' });
       } else {
-        worksheet.getCell('H78').value = resCom.horasAprobadasComunitarias ?? horasFinales;
+        escribirCelda('H78', resCom.horasAprobadasComunitarias ?? horasFinales, { horizontal: 'center' });
       }
       if (resCom.observacionesComision) {
         inyectarCeldaTexto('C79', 79, resCom.observacionesComision);
       }
-    }
 
-    // Seccion 11: Certificaciones (fechas reales del flujo en BD)
-    const estaAprobadoTutor =
-      formularioPendiente?.estado === 'aprobado_docente' || formularioPendiente?.estado === 'aprobado';
-
-    if (aula?.fechaEntregaExpediente) {
-      worksheet.getCell('C83').value = new Date(aula.fechaEntregaExpediente).toLocaleDateString('es-EC');
-    }
-    if (estaAprobadoTutor && seg.fechaRevisionTutor) {
-      const fechaRevTutor = new Date(seg.fechaRevisionTutor).toLocaleDateString('es-EC');
-      worksheet.getCell('C84').value = fechaRevTutor;
-      worksheet.getCell('H83').value = fechaRevTutor;
-    }
-    if (nombreCompletoDocente) {
-      worksheet.getCell('B88').value = nombreCompletoDocente;
-    }
-    if (resCom.avalaAprobacion === true && resCom.fechaResolucion) {
-      worksheet.getCell('H84').value = new Date(resCom.fechaResolucion).toLocaleDateString('es-EC');
+      const fechaRecepComTxt = formatearFechaDDMMAAAA(
+        resCom.fechaRecepcionComision || seg.fechaRevisionTutor
+      );
+      if (fechaRecepComTxt) {
+        escribirCelda('H83', fechaRecepComTxt, { horizontal: 'center' });
+      }
+      const fechaAprobComTxt = formatearFechaDDMMAAAA(resCom.fechaResolucion);
+      if (fechaAprobComTxt) {
+        escribirCelda('H84', fechaAprobComTxt, { horizontal: 'center' });
+      }
+      if (resCom.nombrePresidenteComision) {
+        escribirCelda('G88', resCom.nombrePresidenteComision);
+      }
+      const fechaRecepDecTxt = formatearFechaDDMMAAAA(resCom.fechaRecepcionDecano);
+      if (fechaRecepDecTxt) {
+        escribirCelda('F91', fechaRecepDecTxt, { horizontal: 'center' });
+      }
+      const fechaAutDecTxt = formatearFechaDDMMAAAA(resCom.fechaAutorizacionDecano);
+      if (fechaAutDecTxt) {
+        escribirCelda('F92', fechaAutDecTxt, { horizontal: 'center' });
+      }
+      if (resCom.nombreDecano) {
+        escribirCelda('D96', resCom.nombreDecano);
+      }
     }
 
     normalizarTablasWorkbook(workbook);
     const buffer = await workbook.xlsx.writeBuffer();
-    const safeCedula = (estudiante?.cedula || 'ESTUDIANTE').replace(/[^a-zA-Z0-9_-]/g, '');
+    const safeCedula = (cedulaSec3 || 'ESTUDIANTE').replace(/[^a-zA-Z0-9_-]/g, '');
     const prefijoMod = aula?.modalidad === 'laboral' ? 'Laboral' : 'Comunitario';
     const filename = `FCP_001A_Convalidacion_${prefijoMod}_${safeCedula}.xlsx`;
 
