@@ -78,8 +78,112 @@ describe('Servicio de generacion de reportes e informes en Excel', () => {
       const wb = new ExcelJS.Workbook();
       await wb.xlsx.load(resultado.buffer);
       const ws = wb.getWorksheet('FORMULARIO');
-      expect(ws.getCell('E49').value).toBe('1/6/2026');
-      expect(ws.getCell('H49').value).toBe('31/8/2026');
+      expect(ws.getCell('C5').value).toBe('(RRA20) Desarrollo de Software');
+      expect(ws.getCell('C6').value).toBe('PRESENCIAL');
+      expect(ws.getCell('C10').value).toBe('Tech Solutions S.A.');
+      expect(ws.getCell('C13').value).toEqual({
+        text: 'contacto@techsolutions.ec',
+        hyperlink: 'mailto:contacto@techsolutions.ec'
+      });
+      expect(ws.getCell('D21').value).toBe('Carlos Mendoza');
+      expect(ws.getCell('D49').value).toBe('01/06/2026');
+      expect(ws.getCell('G49').value).toBe('31/08/2026');
+      expect(ws.getCell('H54').value).toBe(240);
+      expect(ws.getCell('C10').fill?.fgColor?.argb).not.toBe('FFFFFF00');
+    });
+
+    it('debe llenar secciones 6, 7 y 8 del F_AA_119 con observaciones estandar y fechas encadenadas', async () => {
+      const { buffer } = await excelService.generarExcelInformeLaboral({
+        aula: {
+          carrera: '(RRA20) Desarrollo de Software',
+          modalidad: 'laboral',
+          fechaInicio: new Date('2026-04-01T00:00:00Z'),
+          fechaFin: new Date('2026-05-31T00:00:00Z'),
+          horasRequeridas: 240,
+          fechaEntregaExpediente: new Date('2026-06-01T00:00:00Z')
+        },
+        estudiante: { nombres: 'Juan Carlos', apellidos: 'Perez Lopez', cedula: '1723456784' },
+        docente: { nombres: 'Byron Gustavo', apellidos: 'Loarte Cajamarca', cedula: '1717653222' },
+        formularioPendiente: {
+          estado: 'aprobado',
+          carrera: '(RRA20) Desarrollo de Software',
+          modalidadEstudio: 'PRESENCIAL',
+          creditosAprobados: 51,
+          totalHoras: 240,
+          entidadReceptora: {
+            razonSocial: 'TECH SOLUTIONS S.A.',
+            ruc: '1790011223001',
+            direccion: 'Av. Amazonas N34-12',
+            correo: 'info@techsolutions.ec',
+            ciudad: 'Quito',
+            telefono: '022345678',
+            celular: '0998765432',
+            tipoEntidad: 'PRIVADA',
+            responsable: 'Carlos Mendoza',
+            cedulaResponsable: '1710013937',
+            areaAsignada: 'Sistemas e Innovacion'
+          },
+          contenidoIa: {
+            asignaturasUtilidad: '* Programación (TDSD214):\n - Desarrollo de APIs REST.',
+            principalesActividades: '* Implementación de servicios backend.',
+            habilidadesAdquiridas: '* Trabajo en equipo y control de versiones.',
+            observacionesTemas: '* Se reforzó pruebas automatizadas con Jest.'
+          },
+          evaluacionCualitativa: {
+            asistenciaPuntualidad: 'Excelente',
+            desempeno: 'Excelente',
+            motivacion: 'Muy Buena',
+            conocimientosDestrezas: 'Excelente'
+          },
+          seguimientoTutor: {
+            completadoPorTutor: true,
+            conformidadPlan: true,
+            observacionesPlan: 'Cumple con el plan de practicas.',
+            novedades: 'Sin novedades.',
+            actividadesSeguimiento: [
+              { actividad: 'Contacto inicial', fecha: new Date('2026-04-10T00:00:00Z'), resultados: 'Proceso socializado.' }
+            ],
+            evaluacionCualitativaTutor: { recomiendaEntidad: true, aportaPerfilEgreso: true, recomiendaAprobacion: true },
+            observacionesMejora: 'Buen desempeno.',
+            fechaRevisionTutor: new Date('2026-06-05T00:00:00Z')
+          },
+          resolucionComision: {
+            avalaAprobacion: true,
+            completadoPorAdmin: true,
+            horasAprobadasLaborales: 240,
+            observacionesComision: 'Aprobado en sesion CPP.',
+            fechaRevisionEntidad: new Date('2026-06-01T00:00:00Z'),
+            fechaRecepcionComision: new Date('2026-06-05T00:00:00Z'),
+            nombrePresidenteComision: 'Ing. Eduardo Mauricio Vásquez Falcones, MSc.',
+            cedulaPresidenteComision: '0603299058',
+            fechaRecepcionDecano: new Date('2026-06-05T00:00:00Z'),
+            fechaAutorizacionDecano: new Date('2026-06-08T00:00:00Z'),
+            fechaRegistroSaew: new Date('2026-06-10T00:00:00Z'),
+            nombreDecano: 'Dra. Ing. Eliana Jiménez Álvaro'
+          }
+        }
+      });
+
+      const wb = new ExcelJS.Workbook();
+      await wb.xlsx.load(buffer);
+      const ws = wb.getWorksheet('FORMULARIO');
+      expect(ws.getCell('A43').value).toEqual({
+        richText: [
+          { font: { name: 'Tahoma', size: 9, bold: true, color: { argb: 'FF000000' } }, text: '* Programación (TDSD214):\n' },
+          { font: { name: 'Tahoma', size: 9, color: { argb: 'FF000000' } }, text: ' - Desarrollo de APIs REST.' }
+        ]
+      });
+      expect(ws.getCell('B95').value).toBe('X');
+      expect(ws.getCell('G95').value).toBe('Se aprueban 240 horas de prácticas laborales. Aprobado en sesion CPP.');
+      expect(ws.getCell('C99').value).toBe('05/06/2026');
+      expect(ws.getCell('H99').value).toBe('01/06/2026');
+      expect(ws.getCell('C107').value).toBe('05/06/2026');
+      expect(ws.getCell('I107').value).toBe('05/06/2026');
+      expect(ws.getCell('I108').value).toBe('08/06/2026');
+      expect(ws.getCell('I109').value).toBe('10/06/2026');
+      expect(ws.getCell('B113').value).toBe('Ing. Eduardo Mauricio Vásquez Falcones, MSc.');
+      expect(ws.getCell('B114').value).toBe('0603299058');
+      expect(ws.getCell('G113').value).toBe('Dra. Ing. Eliana Jiménez Álvaro');
     });
   });
 });

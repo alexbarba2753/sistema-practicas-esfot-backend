@@ -74,7 +74,7 @@ function limpiarTextoFcp001a(texto) {
     .trim();
 }
 
-function construirRichTextMateriasFcp001a(textoMaterias) {
+function construirRichTextMateriasFcp001a(textoMaterias, { incluirDosPuntos = false } = {}) {
   const baseFont = { name: 'Tahoma', size: 9, color: { argb: 'FF000000' } };
   const boldFont = { ...baseFont, bold: true };
   const lineasRaw = String(textoMaterias || '')
@@ -83,6 +83,11 @@ function construirRichTextMateriasFcp001a(textoMaterias) {
     .split('\n')
     .map((l) => l.trim())
     .filter(Boolean);
+
+  const formatearTitulo = (titulo) => {
+    const limpio = titulo.replace(/:+\s*$/, '').trim();
+    return incluirDosPuntos ? `* ${limpio}:` : `* ${limpio}`;
+  };
 
   const lineasNormalizadas = [];
   for (const linea of lineasRaw) {
@@ -97,10 +102,10 @@ function construirRichTextMateriasFcp001a(textoMaterias) {
       limpia.match(/^([^:\n]+)\s*:\s*(.+)$/);
 
     if (matchDosPartes) {
-      lineasNormalizadas.push({ tipo: 'materia', texto: `* ${matchDosPartes[1].trim()}` });
+      lineasNormalizadas.push({ tipo: 'materia', texto: formatearTitulo(matchDosPartes[1]) });
       lineasNormalizadas.push({ tipo: 'detalle', texto: ` - ${matchDosPartes[2].trim()}` });
     } else {
-      lineasNormalizadas.push({ tipo: 'materia', texto: `* ${limpia}` });
+      lineasNormalizadas.push({ tipo: 'materia', texto: formatearTitulo(limpia) });
     }
   }
 
@@ -119,6 +124,21 @@ function construirRichTextMateriasFcp001a(textoMaterias) {
   };
 }
 
+function limpiarRellenoAmarilloHoja(worksheet) {
+  for (let r = 1; r <= worksheet.rowCount; r++) {
+    const row = worksheet.getRow(r);
+    for (let c = 1; c <= 10; c++) {
+      const cell = row.getCell(c);
+      if (cell.fill?.type === 'pattern' && cell.fill?.fgColor?.argb === 'FFFFFF00') {
+        cell.style = {
+          ...cell.style,
+          fill: { type: 'pattern', pattern: 'none' }
+        };
+      }
+    }
+  }
+}
+
 function guardarCopiaLocal(filename, buffer) {
   try {
     if (!fs.existsSync(DESCARGAS_DIR)) {
@@ -129,27 +149,6 @@ function guardarCopiaLocal(filename, buffer) {
   } catch (err) {
     console.error('Error al guardar copia local:', err.message);
   }
-}
-
-function construirRichTextMaterias(textoMaterias) {
-  const baseFont = { name: 'Tahoma', size: 9, color: { argb: 'FF000000' } };
-  const boldFont = { ...baseFont, bold: true };
-  const lineas = textoMaterias.split('\n');
-  const richText = [];
-
-  lineas.forEach((linea, idx) => {
-    const sufijo = idx < lineas.length - 1 ? '\n' : '';
-    const match = linea.match(/^(\s*•\s*[^:\n]+\([^)\n]+\)\s*:?)(.*)$/) || linea.match(/^(\s*•\s*[^:\n]+:)(.*)$/);
-
-    if (match) {
-      richText.push({ font: boldFont, text: match[1] });
-      richText.push({ font: baseFont, text: `${match[2]}${sufijo}` });
-    } else {
-      richText.push({ font: baseFont, text: `${linea}${sufijo}` });
-    }
-  });
-
-  return { richText };
 }
 
 function normalizarTablasWorkbook(workbook) {
@@ -164,32 +163,6 @@ function normalizarTablasWorkbook(workbook) {
   }
 }
 
-function formatearFechaSoloDia(fecha) {
-  if (!fecha) return '';
-  const d = new Date(fecha);
-  if (isNaN(d.getTime())) return '';
-  return d.toLocaleDateString('es-EC', { timeZone: 'UTC' });
-}
-
-function formatearFechaLocal(fecha) {
-  if (!fecha) return '';
-  const d = new Date(fecha);
-  if (isNaN(d.getTime())) return '';
-  return d.toLocaleDateString('es-EC', { timeZone: 'America/Guayaquil' });
-}
-
-function formatearFechaFlexible(fecha) {
-  if (!fecha) return '';
-  const d = new Date(fecha);
-  if (isNaN(d.getTime())) return '';
-  const esMedianocheUtc =
-    d.getUTCHours() === 0 &&
-    d.getUTCMinutes() === 0 &&
-    d.getUTCSeconds() === 0 &&
-    d.getUTCMilliseconds() === 0;
-  return esMedianocheUtc ? formatearFechaSoloDia(d) : formatearFechaLocal(d);
-}
-
 function obtenerTelefonoFijoEstudiante(datosEstudiante, celularRegistrado = '') {
   const tel = String(datosEstudiante?.telefono || '').trim();
   if (!tel) return '';
@@ -202,7 +175,7 @@ function obtenerTelefonoFijoEstudiante(datosEstudiante, celularRegistrado = '') 
 }
 
 export const excelService = {
-  // Genera el archivo Excel F_AA_119 para practicas empresariales y laborales
+  // Genera el archivo Excel F_AA_119 para practicas empresariales y laborales alineado al PDF oficial
   async generarExcelInformeLaboral({ aula, estudiante, docente, formularioPendiente }) {
     const workbook = new ExcelJS.Workbook();
     let worksheet;
@@ -215,54 +188,185 @@ export const excelService = {
       worksheet.getCell('A1').value = 'INFORME F_AA_119 - PRACTICAS PREPROFESIONALES';
     }
 
+    limpiarRellenoAmarilloHoja(worksheet);
+
     const nombreCompletoEstudiante = `${estudiante?.nombres || ''} ${estudiante?.apellidos || ''}`.trim();
     const nombreCompletoDocente = docente ? `${docente?.nombres || ''} ${docente?.apellidos || ''}`.trim() : '';
-    const entidad = formularioPendiente?.entidadReceptora || {};
+    const entidad = formularioPendiente?.entidadReceptora || aula?.datosEmpresa || {};
     const contenido = formularioPendiente?.contenidoIa || {};
+    const datosEst = formularioPendiente?.datosEstudiante || {};
+    const declResp = formularioPendiente?.declaracionResponsabilidad || {};
+    const fechasPrac = formularioPendiente?.fechasPractica || {};
+    const rel = formularioPendiente?.relacionPractica || {};
+
+    const aplicarEstiloCelda = (
+      ref,
+      { name = 'Tahoma', size = 9, bold = false, horizontal = 'left', vertical = 'middle', wrapText = true } = {}
+    ) => {
+      const cell = worksheet.getCell(ref);
+      cell.style = {
+        ...cell.style,
+        font: { name, size, bold, color: { argb: 'FF000000' } },
+        alignment: { wrapText, vertical, horizontal }
+      };
+    };
+
+    const escribirCelda = (ref, valor, opciones = {}) => {
+      const cell = worksheet.getCell(ref);
+      cell.value = valor;
+      aplicarEstiloCelda(ref, opciones);
+    };
+
+    const escribirCorreoCelda = (ref, valor, { horizontal = 'left' } = {}) => {
+      const texto = String(valor || '').trim();
+      const cell = worksheet.getCell(ref);
+      const matchCorreo = texto.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
+      if (matchCorreo) {
+        cell.value = { text: texto, hyperlink: `mailto:${matchCorreo[0]}` };
+        cell.style = {
+          ...cell.style,
+          font: { name: 'Tahoma', size: 9, bold: false, underline: true, color: { argb: 'FF0563C1' } },
+          alignment: { wrapText: true, vertical: 'middle', horizontal }
+        };
+      } else {
+        escribirCelda(ref, texto, { bold: true, horizontal });
+      }
+    };
+
+    const calcularLineasEnvueltas = (texto = '', ancho = 138) =>
+      String(texto || '')
+        .split('\n')
+        .reduce((total, linea) => total + Math.max(1, Math.ceil(linea.length / ancho)), 0);
+
+    const inyectarTexto = (
+      ref,
+      fila,
+      texto,
+      { ancho = 138, minAlto = 22, horizontal = 'left', vertical = 'top', bold = false, size = 9 } = {}
+    ) => {
+      const limpio = limpiarTextoFcp001a(texto);
+      escribirCelda(ref, limpio, { vertical, horizontal, bold, size });
+      if (limpio) {
+        const lineas = calcularLineasEnvueltas(limpio, ancho);
+        worksheet.getRow(fila).height = Math.max(minAlto, Math.ceil(lineas * (size + 3.4) + 6));
+      }
+    };
+
+    // Jerarquia tipografica de cabecera y titulos de seccion/campos
+    aplicarEstiloCelda('A3', { name: 'Calibri', size: 16, bold: true, horizontal: 'center' });
+    escribirCelda('A4', 'ESCUELA DE FORMACIÓN DE TECNÓLOGOS', {
+      name: 'Calibri',
+      size: 14,
+      bold: true,
+      horizontal: 'center'
+    });
+    aplicarEstiloCelda('A5', { name: 'Calibri', size: 12, bold: true, horizontal: 'left' });
+    escribirCelda('C5', formularioPendiente?.carrera || aula?.carrera || CARRERA_DEFECTO, {
+      name: 'Calibri',
+      size: 12,
+      bold: true,
+      horizontal: 'left'
+    });
+    aplicarEstiloCelda('A6', { name: 'Calibri', size: 12, bold: true, horizontal: 'left' });
+    escribirCelda('C6', String(formularioPendiente?.modalidadEstudio || 'PRESENCIAL').toUpperCase(), {
+      name: 'Calibri',
+      size: 11,
+      bold: true,
+      horizontal: 'left'
+    });
+    aplicarEstiloCelda('A7', { name: 'Calibri', size: 12, bold: true, horizontal: 'center' });
+
+    for (const ref of ['A9', 'A20', 'A25', 'A29', 'A45', 'A71', 'A91', 'A97']) {
+      aplicarEstiloCelda(ref, { name: 'Tahoma', size: 10, bold: true, horizontal: 'left' });
+    }
+    for (const ref of ['A98', 'F98', 'A106', 'F106']) {
+      aplicarEstiloCelda(ref, { name: 'Tahoma', size: 10, bold: true, horizontal: 'center' });
+    }
+    for (const ref of [
+      'A10', 'A11', 'A12', 'A13', 'A14', 'G14', 'I14', 'A15', 'A16',
+      'A21', 'A22', 'A23', 'A30', 'A31', 'A32', 'A33', 'A42',
+      'A47', 'A48', 'A54', 'A55', 'A57', 'A59', 'A61', 'A64',
+      'A66', 'A67', 'A68', 'A69', 'A73', 'A75', 'A77', 'A83', 'A93'
+    ]) {
+      aplicarEstiloCelda(ref, { name: 'Tahoma', size: 9, bold: true, horizontal: 'left' });
+    }
+    for (const ref of ['A100', 'A101', 'F100', 'F101', 'A110', 'A111', 'F110', 'G111']) {
+      aplicarEstiloCelda(ref, { name: 'Tahoma', size: 9, bold: false, horizontal: 'center', vertical: 'middle' });
+    }
 
     // 1. Datos de la entidad receptora
-    if (entidad.razonSocial) worksheet.getCell('D10').value = entidad.razonSocial;
-    if (entidad.ruc) worksheet.getCell('D11').value = entidad.ruc;
-    if (entidad.direccion) worksheet.getCell('D12').value = entidad.direccion;
-    if (entidad.correo) worksheet.getCell('D13').value = entidad.correo;
-    if (entidad.ciudad) worksheet.getCell('C14').value = entidad.ciudad;
-    if (entidad.telefono) worksheet.getCell('H14').value = entidad.telefono;
-    if (entidad.celular) worksheet.getCell('J14').value = entidad.celular;
-    if (entidad.tipoEntidad) worksheet.getCell('E15').value = entidad.tipoEntidad;
-    if (entidad.responsable) worksheet.getCell('E16').value = entidad.responsable;
+    if (entidad.razonSocial) escribirCelda('C10', entidad.razonSocial, { bold: true, horizontal: 'left' });
+    if (entidad.ruc) escribirCelda('C11', entidad.ruc, { bold: true, horizontal: 'left' });
+    if (entidad.direccion) escribirCelda('C12', entidad.direccion, { bold: true, horizontal: 'left' });
+    if (entidad.correo) escribirCorreoCelda('C13', entidad.correo, { horizontal: 'left' });
+    if (entidad.ciudad) escribirCelda('B14', entidad.ciudad, { bold: true, horizontal: 'left' });
+    if (entidad.telefono) escribirCelda('H14', entidad.telefono, { bold: false, horizontal: 'left' });
+    if (entidad.celular) escribirCelda('J14', entidad.celular, { bold: false, horizontal: 'left' });
+    if (entidad.tipoEntidad) escribirCelda('D15', String(entidad.tipoEntidad).toUpperCase(), { bold: true, horizontal: 'center' });
+    if (entidad.responsable) escribirCelda('D16', entidad.responsable, { bold: true, horizontal: 'center' });
 
     // 2. Datos del practicante
-    worksheet.getCell('E21').value = nombreCompletoEstudiante;
-    worksheet.getCell('E22').value = estudiante?.cedula || '';
-    worksheet.getCell('E23').value = formularioPendiente?.creditosAprobados || '';
+    const nombrePrac = datosEst.nombresApellidos || nombreCompletoEstudiante;
+    const cedulaPrac = datosEst.cedula || estudiante?.cedula || '';
+    escribirCelda('D21', nombrePrac, { bold: true, horizontal: 'center' });
+    escribirCelda('D22', cedulaPrac, { bold: true, horizontal: 'center' });
+    escribirCelda('D23', formularioPendiente?.creditosAprobados ?? '', { bold: true, horizontal: 'center' });
 
     // 3. Responsabilidad y consentimiento
-    worksheet.getCell('B26').value = nombreCompletoEstudiante;
-    worksheet.getCell('I26').value = estudiante?.cedula || '';
+    escribirCelda('B26', declResp.nombresApellidos || nombrePrac, { bold: true, horizontal: 'center' });
+    escribirCelda('I26', declResp.cedula || cedulaPrac, { bold: true, horizontal: 'center' });
 
-    // 4. Datos de la practica
-    if (nombreCompletoDocente) worksheet.getCell('D33').value = nombreCompletoDocente;
+    // 4. Informacion sobre las practicas preprofesionales
+    escribirCelda('D30', 'LABORAL', { bold: true, horizontal: 'center' });
+    escribirCelda(
+      'D31',
+      entidad.campoAmplio || 'TECNOLOGIAS DE LA INFORMACION Y LA COMUNICACION (TIC)',
+      { bold: false, horizontal: 'left' }
+    );
+    escribirCelda(
+      'D32',
+      entidad.campoEspecifico || 'Tecnologías de la información y la comunicación (TIC)',
+      { bold: false, horizontal: 'left' }
+    );
+    const seg = formularioPendiente?.seguimientoTutor || {};
+    const nombreTutorFinal = seg.nombreTutor || nombreCompletoDocente;
+    if (nombreTutorFinal) {
+      escribirCelda('D33', nombreTutorFinal, { bold: true, horizontal: 'center' });
+    }
+
+    const marcarRelacion = (item, colSi, colNo, refCod, refTit) => {
+      const aplica = Boolean(item?.aplica);
+      escribirCelda(colSi, aplica ? 'X' : '', { bold: true, horizontal: 'center' });
+      escribirCelda(colNo, aplica ? '' : 'X', { bold: true, horizontal: 'center' });
+      escribirCelda(refCod, aplica ? (item?.codigo || '') : '', { bold: false, horizontal: 'left' });
+      escribirCelda(refTit, aplica ? (item?.titulo || '') : '', { bold: false, horizontal: 'left' });
+    };
+    marcarRelacion(rel.convenio, 'C36', 'D36', 'F36', 'F37');
+    marcarRelacion(rel.proyectoInvestigacion, 'C38', 'D38', 'F38', 'F39');
+    marcarRelacion(rel.proyectoVinculacion, 'C40', 'D40', 'F40', 'F41');
+
     const cellA43 = worksheet.getCell('A43');
     if (contenido.asignaturasUtilidad) {
-      const textoMaterias = limpiarTextoParaExcel(contenido.asignaturasUtilidad)
-        .replace(/;\s*/g, '\n   • ')
-        .replace(/^([^•\n\s])/, '   • $1');
-      cellA43.value = construirRichTextMaterias(textoMaterias);
-      cellA43.alignment = { wrapText: true, vertical: 'top', horizontal: 'left' };
-      const numLineasMaterias = Math.max(textoMaterias.split('\n').length, Math.ceil(textoMaterias.length / 100));
-      worksheet.getRow(43).height = Math.max(45, numLineasMaterias * 15 + 8);
+      const { richText, textoPlano } = construirRichTextMateriasFcp001a(contenido.asignaturasUtilidad, {
+        incluirDosPuntos: true
+      });
+      cellA43.value = { richText };
+      cellA43.style = {
+        ...cellA43.style,
+        alignment: { wrapText: true, vertical: 'top', horizontal: 'left' }
+      };
+      const lineasMat = calcularLineasEnvueltas(textoPlano, 138);
+      worksheet.getRow(43).height = Math.max(30, Math.ceil(lineasMat * 12.6 + 8));
     } else {
-      cellA43.value = '';
+      escribirCelda('A43', '', { vertical: 'top', horizontal: 'left' });
     }
 
-    // 5. Actividades desarrolladas
-    worksheet.getCell('D47').value = entidad.areaAsignada || 'Desarrollo de Software / TI';
-    if (aula?.fechaInicio) {
-      worksheet.getCell('E49').value = formatearFechaSoloDia(aula.fechaInicio);
-    }
-    if (aula?.fechaFin) {
-      worksheet.getCell('H49').value = formatearFechaSoloDia(aula.fechaFin);
-    }
+    // 5. Informacion sobre las actividades realizadas por el estudiante
+    escribirCelda('C47', entidad.areaAsignada || '', { bold: true, horizontal: 'center' });
+    const fechaIniTxt = fechasPrac.fechaInicio || formatearFechaDDMMAAAA(aula?.fechaInicio);
+    const fechaFinTxt = fechasPrac.fechaFin || formatearFechaDDMMAAAA(aula?.fechaFin);
+    if (fechaIniTxt) escribirCelda('D49', fechaIniTxt, { bold: true, horizontal: 'center' });
+    if (fechaFinTxt) escribirCelda('G49', fechaFinTxt, { bold: true, horizontal: 'center' });
 
     const horario = formularioPendiente?.horarioSemanal || {};
     const diasCols = [
@@ -297,69 +401,31 @@ export const excelService = {
         valFin = horario.horaFin || '';
       }
 
-      const cIni = worksheet.getCell(`${col}51`);
-      cIni.value = valIni;
-      cIni.font = { name: 'Tahoma', size: 8, bold: true, color: { argb: 'FF000000' } };
-      cIni.alignment = { vertical: 'middle', horizontal: 'center' };
-
-      const cFin = worksheet.getCell(`${col}52`);
-      cFin.value = valFin;
-      cFin.font = { name: 'Tahoma', size: 8, bold: true, color: { argb: 'FF000000' } };
-      cFin.alignment = { vertical: 'middle', horizontal: 'center' };
+      escribirCelda(`${col}51`, valIni, { size: 8, bold: true, horizontal: 'center' });
+      escribirCelda(`${col}52`, valFin, { size: 8, bold: true, horizontal: 'center' });
     });
 
     if (horario.observacionesFechas) {
-      const cellObs = worksheet.getCell('B53');
-      cellObs.value = horario.observacionesFechas;
-      cellObs.font = { name: 'Tahoma', size: 8, color: { argb: 'FF000000' } };
-      cellObs.alignment = { wrapText: true, vertical: 'top', horizontal: 'left' };
+      inyectarTexto('B53', 53, horario.observacionesFechas, { ancho: 120, minAlto: 22, size: 8, vertical: 'middle' });
+    } else {
+      escribirCelda('B53', '', { size: 8 });
     }
 
-    const cellHorasSem = worksheet.getCell('I52');
-    cellHorasSem.value = horario.horasSemanales || 0;
-    cellHorasSem.font = { name: 'Tahoma', size: 9, bold: true, color: { argb: 'FF000000' } };
-    cellHorasSem.alignment = { vertical: 'middle', horizontal: 'center' };
-
-    worksheet.getCell('I54').value =
+    escribirCelda('I52', horario.horasSemanales || 0, { bold: true, horizontal: 'center' });
+    const horasFinales =
       formularioPendiente?.totalHoras || horario.horasProyectadas || aula?.horasRequeridas || 240;
+    escribirCelda('H54', horasFinales, { bold: true, horizontal: 'center' });
 
-    const cellA56 = worksheet.getCell('A56');
-    if (contenido.principalesActividades) {
-      const textoAct = limpiarTextoParaExcel(contenido.principalesActividades);
-      cellA56.value = textoAct;
-      cellA56.font = { name: 'Tahoma', size: 9, color: { argb: 'FF000000' } };
-      cellA56.alignment = { wrapText: true, vertical: 'top', horizontal: 'left' };
-      const lineasAct = Math.max(textoAct.split('\n').length, Math.ceil(textoAct.length / 110));
-      worksheet.getRow(56).height = Math.max(60, lineasAct * 14 + 10);
-    } else {
-      cellA56.value = '';
-    }
+    inyectarTexto('A56', 56, contenido.principalesActividades || '', { ancho: 138, minAlto: 32 });
+    inyectarTexto('A58', 58, contenido.habilidadesAdquiridas || '', { ancho: 138, minAlto: 28 });
 
-    const cellA58 = worksheet.getCell('A58');
-    if (contenido.habilidadesAdquiridas) {
-      const textoHab = limpiarTextoParaExcel(contenido.habilidadesAdquiridas);
-      cellA58.value = textoHab;
-      cellA58.font = { name: 'Tahoma', size: 9, color: { argb: 'FF000000' } };
-      cellA58.alignment = { wrapText: true, vertical: 'top', horizontal: 'left' };
-      const lineasHab = Math.max(textoHab.split('\n').length, Math.ceil(textoHab.length / 110));
-      worksheet.getRow(58).height = Math.max(45, lineasHab * 14 + 10);
-    } else {
-      cellA58.value = '';
-    }
+    const tutorSeguimiento = formularioPendiente?.tutorRealizoSeguimiento !== false;
+    escribirCelda('J59', tutorSeguimiento ? 'X' : '', { bold: true, horizontal: 'center' });
+    escribirCelda('J60', tutorSeguimiento ? '' : 'X', { bold: true, horizontal: 'center' });
 
-    const cellA62 = worksheet.getCell('A62');
-    if (contenido.observacionesTemas) {
-      const textoObs = limpiarTextoParaExcel(contenido.observacionesTemas);
-      cellA62.value = textoObs;
-      cellA62.font = { name: 'Tahoma', size: 9, color: { argb: 'FF000000' } };
-      cellA62.alignment = { wrapText: true, vertical: 'top', horizontal: 'left' };
-      const lineasObs = Math.max(textoObs.split('\n').length, Math.ceil(textoObs.length / 110));
-      worksheet.getRow(62).height = Math.max(40, lineasObs * 14 + 10);
-    } else {
-      cellA62.value = '';
-    }
+    inyectarTexto('A62', 62, contenido.observacionesTemas || '', { ancho: 138, minAlto: 24 });
 
-    // Evaluacion cualitativa (Seccion 5): solo marcar si fue llenada en evaluacionCualitativa
+    // Evaluacion cualitativa (Seccion 5)
     const evalCual = formularioPendiente?.evaluacionCualitativa || {};
     const colPorNivel = {
       Excelente: 'G',
@@ -375,60 +441,141 @@ export const excelService = {
     ];
     filasEval.forEach(([fila, valor]) => {
       ['G', 'H', 'I', 'J'].forEach((col) => {
-        worksheet.getCell(`${col}${fila}`).value = '';
+        escribirCelda(`${col}${fila}`, '', { bold: true, horizontal: 'center' });
       });
       const colElegida = colPorNivel[valor];
       if (colElegida) {
-        const c = worksheet.getCell(`${colElegida}${fila}`);
-        c.value = 'X';
-        c.font = { name: 'Tahoma', size: 9, bold: true, color: { argb: 'FF000000' } };
-        c.alignment = { vertical: 'middle', horizontal: 'center' };
+        escribirCelda(`${colElegida}${fila}`, 'X', { bold: true, horizontal: 'center' });
       }
     });
 
-    // 6. Seguimiento y evaluacion del tutor academico (solo se llena cuando el docente completa el endpoint de Seccion 6)
-    const seg = formularioPendiente?.seguimientoTutor || {};
+    // 6. Seguimiento y evaluacion del tutor academico (Azul)
     if (seg.completadoPorTutor) {
-      worksheet.getCell('B74').value = seg.conformidadPlan !== false ? 'X' : '';
-      worksheet.getCell('D74').value = seg.conformidadPlan === false ? 'X' : '';
-      if (seg.observacionesPlan) worksheet.getCell('G74').value = seg.observacionesPlan;
-      if (seg.novedades) worksheet.getCell('A76').value = seg.novedades;
+      escribirCelda('B74', seg.conformidadPlan !== false ? 'X' : '', { bold: true, horizontal: 'center' });
+      escribirCelda('D74', seg.conformidadPlan === false ? 'X' : '', { bold: true, horizontal: 'center' });
+      if (seg.observacionesPlan) {
+        inyectarTexto('G74', 74, seg.observacionesPlan, { ancho: 52, minAlto: 26, vertical: 'middle' });
+      }
+      if (seg.novedades) {
+        inyectarTexto('A76', 76, seg.novedades, { ancho: 138, minAlto: 24, vertical: 'top' });
+      }
 
       const actsSeg = Array.isArray(seg.actividadesSeguimiento) ? seg.actividadesSeguimiento : [];
       [79, 80, 81].forEach((fila, idx) => {
         if (actsSeg[idx]) {
-          if (actsSeg[idx].actividad) worksheet.getCell(`A${fila}`).value = actsSeg[idx].actividad;
-          if (actsSeg[idx].fecha) {
-            worksheet.getCell(`D${fila}`).value = formatearFechaFlexible(actsSeg[idx].fecha);
-          }
-          if (actsSeg[idx].resultados) worksheet.getCell(`F${fila}`).value = actsSeg[idx].resultados;
+          const actTxt = String(actsSeg[idx].actividad || '').trim();
+          const fechaTxt = formatearFechaDDMMAAAA(actsSeg[idx].fecha);
+          const resTxt = String(actsSeg[idx].resultados || '').trim();
+          escribirCelda(`A${fila}`, actTxt, { size: 8, horizontal: 'center', vertical: 'middle' });
+          escribirCelda(`D${fila}`, fechaTxt, { size: 8, bold: true, horizontal: 'center', vertical: 'middle' });
+          escribirCelda(`F${fila}`, resTxt, { size: 8, horizontal: 'center', vertical: 'middle' });
+          const maxLineas = Math.max(
+            calcularLineasEnvueltas(actTxt, 44),
+            calcularLineasEnvueltas(resTxt, 64)
+          );
+          worksheet.getRow(fila).height = Math.max(24, Math.ceil(maxLineas * 11.5 + 6));
         }
       });
 
       const evalT = seg.evaluacionCualitativaTutor || {};
-      worksheet.getCell('G85').value = evalT.recomiendaEntidad !== false ? 'X' : '';
-      worksheet.getCell('H85').value = evalT.recomiendaEntidad === false ? 'X' : '';
-      worksheet.getCell('G86').value = evalT.aportaPerfilEgreso !== false ? 'X' : '';
-      worksheet.getCell('H86').value = evalT.aportaPerfilEgreso === false ? 'X' : '';
-      worksheet.getCell('G87').value = evalT.recomiendaAprobacion !== false ? 'X' : '';
-      worksheet.getCell('H87').value = evalT.recomiendaAprobacion === false ? 'X' : '';
+      const obsEvalT = seg.observacionesEvaluacionTutor || {};
+      escribirCelda('G85', evalT.recomiendaEntidad !== false ? 'X' : '', { bold: true, horizontal: 'center' });
+      escribirCelda('H85', evalT.recomiendaEntidad === false ? 'X' : '', { bold: true, horizontal: 'center' });
+      if (obsEvalT.recomiendaEntidad) escribirCelda('I85', obsEvalT.recomiendaEntidad, { size: 8 });
+
+      escribirCelda('G86', evalT.aportaPerfilEgreso !== false ? 'X' : '', { bold: true, horizontal: 'center' });
+      escribirCelda('H86', evalT.aportaPerfilEgreso === false ? 'X' : '', { bold: true, horizontal: 'center' });
+      if (obsEvalT.aportaPerfilEgreso) escribirCelda('I86', obsEvalT.aportaPerfilEgreso, { size: 8 });
+
+      escribirCelda('G87', evalT.recomiendaAprobacion !== false ? 'X' : '', { bold: true, horizontal: 'center' });
+      escribirCelda('H87', evalT.recomiendaAprobacion === false ? 'X' : '', { bold: true, horizontal: 'center' });
+      if (obsEvalT.recomiendaAprobacion) escribirCelda('I87', obsEvalT.recomiendaAprobacion, { size: 8 });
+
       if (seg.observacionesMejora) {
-        worksheet.getCell('A88').value = `Observaciones / acciones de mejora: ${seg.observacionesMejora}`;
+        const obsLimpia = limpiarTextoFcp001a(seg.observacionesMejora);
+        const cellA88 = worksheet.getCell('A88');
+        cellA88.value = {
+          richText: [
+            { font: { name: 'Tahoma', size: 9, bold: true, color: { argb: 'FF000000' } }, text: 'Observaciones / acciones de mejora: ' },
+            { font: { name: 'Tahoma', size: 9, bold: false, color: { argb: 'FF000000' } }, text: obsLimpia }
+          ]
+        };
+        cellA88.style = {
+          ...cellA88.style,
+          alignment: { wrapText: true, vertical: 'top', horizontal: 'left' }
+        };
+        const totalAlto = Math.max(30, Math.ceil(calcularLineasEnvueltas(`Observaciones / acciones de mejora: ${obsLimpia}`, 138) * 12.6 + 8));
+        worksheet.getRow(88).height = Math.ceil(totalAlto / 2);
+        worksheet.getRow(89).height = Math.ceil(totalAlto / 2);
       }
     }
 
-    // 8. Firmas de responsabilidad: izquierda Tutor EPN (fecha cuando aprueba el tutor), derecha Entidad Receptora
-    if ((formularioPendiente?.estado === 'aprobado_docente' || formularioPendiente?.estado === 'aprobado') && seg.fechaRevisionTutor) {
-      worksheet.getCell('C99').value = formatearFechaLocal(seg.fechaRevisionTutor);
+    // 7. Recomendacion de la Comision de Practicas Preprofesionales (Verde)
+    const resCom = formularioPendiente?.resolucionComision || {};
+    if (resCom.avalaAprobacion !== null && resCom.avalaAprobacion !== undefined || resCom.completadoPorAdmin === true) {
+      const avala = resCom.avalaAprobacion !== false;
+      escribirCelda('B95', avala ? 'X' : '', { bold: true, horizontal: 'center' });
+      escribirCelda('D95', avala ? '' : 'X', { bold: true, horizontal: 'center' });
+      const horasAprob = resCom.horasAprobadasLaborales ?? horasFinales;
+      const obsComisionFinal = avala
+        ? construirObservacionComisionEstandar(horasAprob, MODALIDADES.LABORAL, resCom.observacionesComision || '', {
+            esPracticaLaboralFaa119: true
+          })
+        : (resCom.observacionesComision || '');
+      inyectarTexto('G95', 95, obsComisionFinal, {
+        ancho: 52,
+        minAlto: 22,
+        horizontal: 'center',
+        vertical: 'middle',
+        bold: true
+      });
     }
-    if (nombreCompletoDocente) worksheet.getCell('B103').value = nombreCompletoDocente;
-    if (docente?.cedula) worksheet.getCell('B104').value = docente.cedula;
-    worksheet.getCell('G103').value = entidad.responsable || '';
-    worksheet.getCell('G104').value = entidad.cedulaResponsable || '';
+
+    // 8. Firmas de responsabilidad (fechas en cadena DD/MM/AAAA y nombres centrados)
+    const estaAprobadoTutor =
+      formularioPendiente?.estado === 'aprobado_docente' || formularioPendiente?.estado === 'aprobado';
+    const fechaRevTutorTxt =
+      (seg.completadoPorTutor || estaAprobadoTutor) && seg.fechaRevisionTutor
+        ? formatearFechaDDMMAAAA(seg.fechaRevisionTutor)
+        : '';
+    escribirCelda('C99', fechaRevTutorTxt, { bold: true, horizontal: 'center' });
+    if (nombreTutorFinal) escribirCelda('B103', nombreTutorFinal, { horizontal: 'center' });
+    const cedulaTutorFinal = seg.cedulaTutor || docente?.cedula || '';
+    if (cedulaTutorFinal) escribirCelda('B104', cedulaTutorFinal, { horizontal: 'center' });
+
+    const fechaRevEntidadTxt = formatearFechaDDMMAAAA(resCom.fechaRevisionEntidad || aula?.fechaEntregaExpediente);
+    escribirCelda('H99', fechaRevEntidadTxt, { bold: true, horizontal: 'center' });
+    escribirCelda('G103', entidad.responsable || '', { horizontal: 'center' });
+    escribirCelda('G104', entidad.cedulaResponsable || '', { horizontal: 'center' });
+
+    const fechaRevComTxt = formatearFechaDDMMAAAA(resCom.fechaRecepcionComision);
+    if (fechaRevComTxt) escribirCelda('C107', fechaRevComTxt, { bold: true, horizontal: 'center' });
+    if (resCom.nombrePresidenteComision) {
+      escribirCelda('B113', resCom.nombrePresidenteComision, { horizontal: 'center' });
+    } else {
+      aplicarEstiloCelda('B113', { horizontal: 'center' });
+    }
+    if (resCom.cedulaPresidenteComision) {
+      escribirCelda('B114', resCom.cedulaPresidenteComision, { horizontal: 'center' });
+    } else {
+      aplicarEstiloCelda('B114', { horizontal: 'center' });
+    }
+
+    const fechaEntDecTxt = formatearFechaDDMMAAAA(resCom.fechaRecepcionDecano);
+    if (fechaEntDecTxt) escribirCelda('I107', fechaEntDecTxt, { bold: true, horizontal: 'center' });
+    const fechaAprobDecTxt = formatearFechaDDMMAAAA(resCom.fechaAutorizacionDecano);
+    if (fechaAprobDecTxt) escribirCelda('I108', fechaAprobDecTxt, { bold: true, horizontal: 'center' });
+    const fechaSaewTxt = formatearFechaDDMMAAAA(resCom.fechaRegistroSaew);
+    if (fechaSaewTxt) escribirCelda('I109', fechaSaewTxt, { bold: true, horizontal: 'center' });
+    if (resCom.nombreDecano) {
+      escribirCelda('G113', resCom.nombreDecano, { horizontal: 'center' });
+    } else {
+      aplicarEstiloCelda('G113', { horizontal: 'center' });
+    }
 
     normalizarTablasWorkbook(workbook);
     const buffer = await workbook.xlsx.writeBuffer();
-    const safeCedula = (estudiante?.cedula || 'ESTUDIANTE').replace(/[^a-zA-Z0-9_-]/g, '');
+    const safeCedula = (cedulaPrac || 'ESTUDIANTE').replace(/[^a-zA-Z0-9_-]/g, '');
     const filename = `F_AA_119_Informe_Practicas_Laborales_${safeCedula}.xlsx`;
 
     guardarCopiaLocal(filename, buffer);

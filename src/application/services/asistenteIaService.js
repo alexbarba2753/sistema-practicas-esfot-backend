@@ -280,13 +280,19 @@ Bitácora completa de actividades registradas por el estudiante:
 ${bitacoraTexto.slice(0, 8000)}
 
 Genera el JSON siguiendo estas reglas estrictas (TODO redactado en PRIMERA PERSONA DEL SINGULAR, nunca en tercera persona):
-1. "asignaturasUtilidad": Analiza TODAS las actividades de la bitácora y selecciona de la Malla Curricular oficial provista todas las asignaturas profesionales pertinentes a lo ejecutado (idealmente entre 4 y 8 asignaturas si las actividades abarcan distintas áreas; no te limites a 2).
+1. "asignaturasUtilidad": Analiza TODAS las actividades de la bitácora y selecciona de la Malla Curricular oficial provista todas las asignaturas profesionales pertinentes a lo ejecutado (idealmente entre 3 y 6 asignaturas).
    - PROHIBIDO incluir asignaturas de titulación o examen complexivo (como "Diseño de Trabajo de Integración Curricular", "Preparación Examen Complexivo", "Trabajo de Integración Curricular" o "Examen de Carácter Complexivo").
-   - Para CADA asignatura elegida, deduce y redacta en primera persona los temas o contenidos específicos de esa materia que apliqué en mis actividades (ejemplo: "• Bases de Datos (TDSD343): Diseño de esquemas relacionales y no relacionales, consultas, indexación e integridad de datos aplicados en los módulos desarrollados"). PROHIBIDO usar frases genéricas como "Aplicación práctica de sus fundamentos en el proyecto".
-   - Formato OBLIGATORIO: UNA POR LÍNEA (separadas por salto de línea "\\n") empezando cada línea con "• Nombre exacto (CÓDIGO): Temáticas específicas aplicadas".
-2. "principalesActividades": Sintetiza y agrupa todas las actividades de la bitácora en un resumen técnico enriquecido EN PRIMERA PERSONA (NO copies ni parafrasees línea por línea cada registro de la bitácora). Redacta entre 5 y 7 viñetas elaboradas ("• Desarrollé...", "• Implementé...", "• Diseñé...") que expliquen con claridad el alcance técnico, arquitectura, módulos y propósito de lo que ejecuté. Formato OBLIGATORIO: UNA POR LÍNEA separadas por "\\n".
-3. "habilidadesAdquiridas": Redacta un texto técnico amplio y detallado EN PRIMERA PERSONA (120 a 180 palabras, equivalente a 6 a 9 líneas) sobre las competencias técnicas, metodologías, herramientas y habilidades profesionales que consolidé durante mi práctica, sustentado en las actividades reales de la bitácora.
-4. "observacionesTemas": Redacta un párrafo amplio y específico EN PRIMERA PERSONA (90 a 140 palabras, equivalente a 4 a 7 líneas) detallando las herramientas, frameworks, estándares o temáticas avanzadas que no profundicé en clases y que debí investigar y aplicar de forma autónoma durante mi práctica.`
+   - Formato EXACTO OBLIGATORIO de DOS LÍNEAS por cada asignatura:
+     * Nombre exacto de la asignatura (CÓDIGO):
+      - Temáticas concretas de esa materia aplicadas en la práctica.
+   - Ejemplo:
+     * Bases de Datos (TDSD343):
+      - Diseño de esquemas, consultas y administración de información institucional.
+     * Redes de Computadores (TDSD243):
+      - Configuración básica de equipos y solución de conectividad.
+2. "principalesActividades": Sintetiza y agrupa todas las actividades de la bitácora en 4 a 6 viñetas técnicas concretas en PRIMERA PERSONA usando EXCLUSIVAMENTE el formato de viñeta "* " (asterisco y espacio) al inicio de cada línea, separadas por "\\n".
+3. "habilidadesAdquiridas": Redacta entre 3 y 5 viñetas concretas en PRIMERA PERSONA sobre las habilidades, destrezas y conocimientos técnicos adquiridos durante la práctica, usando EXCLUSIVAMENTE el formato "* " al inicio de cada línea, separadas por "\\n".
+4. "observacionesTemas": Redacta 1 o 2 viñetas en PRIMERA PERSONA empezando con "* " sobre herramientas, estándares o temáticas adicionales que debí investigar de forma autónoma o desempeño observado durante la práctica.`
             }
           ],
           temperature: 0.4,
@@ -307,11 +313,28 @@ Genera el JSON siguiendo estas reglas estrictas (TODO redactado en PRIMERA PERSO
         throw errorHttp(`No se pudo generar el informe con IA (Groq): ${err.message}`, 502);
       }
 
-      const asignaturasFiltradas = String(generado?.asignaturasUtilidad || '')
-        .split('\n')
-        .map((l) => l.trim())
-        .filter((l) => l && !ES_MATERIA_TITULACION(l))
-        .join('\n');
+      const lineasAsigRaw = String(generado?.asignaturasUtilidad || '').split('\n');
+      const lineasAsigFiltradas = [];
+      let omitirDetalle = false;
+      for (const linea of lineasAsigRaw) {
+        const limpia = linea.trim();
+        if (!limpia) continue;
+        const esSubLinea = /^[-–—]\s+/.test(limpia);
+        if (esSubLinea) {
+          if (!omitirDetalle) {
+            lineasAsigFiltradas.push(` - ${limpia.replace(/^[-–—]\s+/, '').trim()}`);
+          }
+          continue;
+        }
+        if (ES_MATERIA_TITULACION(limpia)) {
+          omitirDetalle = true;
+          continue;
+        }
+        omitirDetalle = false;
+        const sinVinieta = limpia.replace(/^[•*]\s*/, '').trim();
+        lineasAsigFiltradas.push(`* ${sinVinieta}`);
+      }
+      const asignaturasFiltradas = lineasAsigFiltradas.join('\n');
 
       const principalesActividades = String(generado?.principalesActividades || '').trim();
       const habilidadesAdquiridas = String(generado?.habilidadesAdquiridas || '').trim();
