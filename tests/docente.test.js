@@ -77,26 +77,6 @@ describe('Pruebas del modulo Docente Tutor (docenteOrchestrator)', () => {
       expect(resultado.actividad.estadoAprobacion).toBe('aprobado');
       expect(actividadService.evaluarActividadLaboral).toHaveBeenCalledTimes(1);
     });
-
-    it('debe permitir al docente evaluar una actividad comunitaria', async () => {
-      const mockEvaluacion = {
-        success: true,
-        message: 'Actividad comunitaria aprobada exitosamente',
-        actividad: {
-          _id: 'com001',
-          estadoAprobacion: 'aprobado'
-        }
-      };
-
-      jest.spyOn(actividadService, 'evaluarActividadComunitaria').mockResolvedValue(mockEvaluacion);
-
-      const resultado = await docenteOrchestrator.evaluarActividadComunitaria('com001', 'docente123', {
-        estado: 'aprobado'
-      });
-
-      expect(resultado.success).toBe(true);
-      expect(resultado.actividad.estadoAprobacion).toBe('aprobado');
-    });
   });
 
   describe('Cierre formal de practica y emision de acta FCP-004', () => {

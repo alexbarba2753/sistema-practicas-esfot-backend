@@ -40,26 +40,6 @@ export const docenteController = {
     }
   },
 
-  async listarActividadesComunitarias(req, res, next) {
-    try {
-      const { aulaId } = req.params;
-      const resultado = await docenteOrchestrator.listarActividadesComunitarias(aulaId, req.query);
-      res.json(resultado);
-    } catch (error) {
-      next(error);
-    }
-  },
-
-  async evaluarActividadComunitaria(req, res, next) {
-    try {
-      const { actividadId } = req.params;
-      const resultado = await docenteOrchestrator.evaluarActividadComunitaria(actividadId, req.usuario.id, req.body);
-      res.json(resultado);
-    } catch (error) {
-      next(error);
-    }
-  },
-
   async obtenerFormularioPendiente(req, res, next) {
     try {
       const { aulaId } = req.params;

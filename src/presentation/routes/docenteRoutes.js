@@ -19,11 +19,7 @@ router.get('/aulas/:aulaId', docenteController.obtenerDetalleAula);
 router.get('/aulas/:aulaId/laborales', docenteController.listarActividadesLaborales);
 router.put('/actividades/laborales/:actividadId/evaluar', docenteController.evaluarActividadLaboral);
 
-// 3. Evaluacion de bitacora comunitaria
-router.get('/aulas/:aulaId/comunitarias', docenteController.listarActividadesComunitarias);
-router.put('/actividades/comunitarias/:actividadId/evaluar', docenteController.evaluarActividadComunitaria);
-
-// 4. Revision y evaluacion de seguimiento del formulario F_AA_119 / FCP-001A
+// 3. Revision y evaluacion de seguimiento del formulario F_AA_119 / FCP-001A
 router.get('/aulas/:aulaId/formulario-pendiente', docenteController.obtenerFormularioPendiente);
 router.put('/aulas/:aulaId/formulario-pendiente', docenteController.actualizarFormularioPendiente);
 router.post('/aulas/:aulaId/validar-formulario', docenteController.validarFormularioConvalidacion);

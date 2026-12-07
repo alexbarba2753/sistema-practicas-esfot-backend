@@ -24,16 +24,6 @@ export const docenteOrchestrator = {
     return await actividadService.evaluarActividadLaboral(actividadId, docenteId, datos);
   },
 
-  // lista las actividades comunitarias registradas por el estudiante para revision
-  async listarActividadesComunitarias(aulaId, filtros) {
-    return await actividadService.listarActividadesComunitarias(aulaId, filtros);
-  },
-
-  // evalua y aprueba las horas comunitarias reportadas por el estudiante
-  async evaluarActividadComunitaria(actividadId, docenteId, datos) {
-    return await actividadService.evaluarActividadComunitaria(actividadId, docenteId, datos);
-  },
-
   // revisa el borrador del formulario del estudiante antes del dictamen final
   async obtenerFormularioPendiente(aulaId) {
     return await expedienteService.obtenerFormularioPendiente(aulaId);

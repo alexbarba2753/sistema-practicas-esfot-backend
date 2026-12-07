@@ -1,4 +1,4 @@
-import { validarJornadaLaboral, validarActividadComunitariaDatos } from '../src/domain/utils/validarActividad.js';
+import { validarJornadaLaboral } from '../src/domain/utils/validarActividad.js';
 
 describe('Pruebas unitarias de validacion de actividades (validarActividad)', () => {
   const mockAula = {
@@ -100,17 +100,5 @@ describe('Pruebas unitarias de validacion de actividades (validarActividad)', ()
     expect(() => validarJornadaLaboral(datos, aulaConRango, {})).toThrow(
       'La fecha de la actividad no puede ser posterior a la fecha fin del aula virtual (2026-10-31)'
     );
-  });
-
-  it('debe validar actividades comunitarias con horas dentro del rango', () => {
-    const datos = {
-      comunidadOInstitucion: 'Barrio La Floresta',
-      horas: 20,
-      descripcion: 'Capacitacion de alfabetizacion digital a adultos mayores'
-    };
-
-    const res = validarActividadComunitariaDatos(datos, {}, {});
-    expect(res.horas).toBe(20);
-    expect(res.comunidadOInstitucion).toBe('Barrio La Floresta');
   });
 });

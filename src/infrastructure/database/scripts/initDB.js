@@ -47,7 +47,6 @@ export const initDatabase = async () => {
       'aulas_virtuales_laborales',
       'aulas_virtuales_convalidacion',
       'actividades_laborales',
-      'actividades_comunitarias',
       'fuentes_institucionales',
       'formularios_pendientes',
       'formularios_aprobados'
