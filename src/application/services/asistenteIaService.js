@@ -9,6 +9,7 @@ import { FormularioPendiente } from '../../infrastructure/database/models/Formul
 import { MODALIDADES } from '../../domain/constants/practicasConstants.js';
 import { actividadService } from './actividadService.js';
 import { errorHttp } from '../../domain/utils/errorHttp.js';
+import { construirTextoSeccion4Estandar } from '../../domain/utils/validarConvalidacionFcp001a.js';
 
 let groqClient = null;
 const getGroqClient = () => {
@@ -412,7 +413,7 @@ Genera el JSON siguiendo estas reglas estrictas (TODO redactado en PRIMERA PERSO
           {
             role: 'system',
             content:
-              'Eres un asesor académico oficial de la ESFOT (Escuela Politécnica Nacional) que redacta el informe EN PRIMERA PERSONA DEL SINGULAR (como si fueras el propio estudiante: "realicé", "brindé apoyo", "apliqué", "fortalecí", "durante mi servicio/práctica"; NUNCA escribas en tercera persona como "el estudiante efectuó"). Tu tarea es corregir cualquier falta ortográfica, gramatical o de concordancia del borrador y transformar la Sección 6 del formulario FCP-001A en una redacción técnica, formal, amplia y bien estructurada en español académico, integrando lo escrito por el estudiante, la información real del certificado PDF y la malla curricular oficial. Devuelve EXCLUSIVAMENTE un objeto JSON válido con las claves exactas: "resumenActividades", "contribucionConocimientos", "resultadosAprendizaje", "asignaturasMalla". No inventes instituciones, horas ni fechas distintas a las provistas y coloca cada viñeta en su propia línea separada por "\\n".'
+              'Eres un asesor académico oficial de la ESFOT (Escuela Politécnica Nacional) que redacta el informe EN PRIMERA PERSONA DEL SINGULAR (como si fueras el propio estudiante: "realicé", "brindé apoyo", "apliqué", "fortalecí", "durante mi servicio/práctica"; NUNCA escribas en tercera persona como "el estudiante efectuó"). Tu tarea es corregir cualquier falta ortográfica, gramatical o de concordancia del borrador y transformar la Sección 6 del formulario FCP-001A en una redacción técnica, formal, amplia y bien estructurada en español académico, integrando lo escrito por el estudiante, la información real del certificado PDF (en español o inglés) y la malla curricular oficial. Devuelve EXCLUSIVAMENTE un objeto JSON válido con las claves exactas: "tituloCertificado", "resumenActividades", "contribucionConocimientos", "resultadosAprendizaje", "asignaturasMalla". No inventes instituciones, horas ni fechas distintas a las provistas y coloca cada viñeta en su propia línea separada por "\\n".'
           },
           {
             role: 'user',
@@ -421,7 +422,7 @@ Modalidad de convalidación: ${aula.modalidad}
 Horas solicitadas: ${aula.horasRequeridas}h
 Institución / Plataforma: ${aula.datosInstitucion?.razonSocial || formulario.entidadReceptora?.razonSocial || 'N/A'}
 
-Texto extraído del certificado PDF:
+Texto extraído del certificado PDF (puede estar en español o inglés):
 ${textoCertificado.slice(0, 4000) || 'No disponible'}
 
 Campos actuales de la Sección 6 ingresados por el estudiante (pueden contener errores ortográficos o redacción básica):
@@ -434,10 +435,11 @@ Malla Curricular oficial (Fuente RAG):
 ${contextoMalla || 'No disponible'}
 
 Instrucciones estrictas para el JSON (TODO redactado en PRIMERA PERSONA DEL SINGULAR, nunca menciones "el estudiante"):
-1. "resumenActividades": Corrige errores y amplía sustancialmente EN PRIMERA PERSONA (130 a 200 palabras) combinando un breve párrafo introductorio de contexto ("Durante mi servicio comunitario / práctica en..., realicé las siguientes actividades:") con 4 a 6 viñetas detalladas en líneas separadas por "\\n", empezando cada viñeta con "• " que expliquen con rigor técnico/operativo cada actividad que ejecuté según el borrador y el certificado PDF (sin copiar textualmente).
-2. "contribucionConocimientos": Corrige errores y redacta una explicación amplia, argumentada y formal EN PRIMERA PERSONA (110 a 160 palabras) sobre cómo estas actividades contribuyeron a mi formación y al perfil de egreso de mi carrera, vinculando mi experiencia práctica con competencias técnicas, organizacionales y de trabajo colaborativo.
-3. "resultadosAprendizaje": Corrige errores y desarrolla un texto amplio y estructurado EN PRIMERA PERSONA (100 a 150 palabras), combinando un párrafo inicial con 3 o 4 viñetas en líneas separadas por "\\n" ("• ") que detallen los resultados de aprendizaje específicos del perfil de egreso que alcancé o reforcé.
-4. "asignaturasMalla": Lee las actividades y el borrador, y selecciona entre 4 y 6 asignaturas reales de la Malla Curricular oficial provista (con su nombre y código exactos entre paréntesis). Para cada asignatura explica en primera persona o de forma técnica directa las temáticas concretas que apliqué durante la actividad. Formato OBLIGATORIO: UNA POR LÍNEA (separadas por "\\n") empezando cada línea con "• Nombre exacto (CÓDIGO): Temáticas específicas aplicadas". PROHIBIDO incluir asignaturas de Trabajo de Integración Curricular o Examen Complexivo.`
+1. "tituloCertificado": Extrae del texto del certificado PDF el título o nombre exacto del curso, programa o actividad certificada (en su idioma original español o inglés, o traducido brevemente al español si ayuda a la claridad). Si el certificado no menciona un título explícito, redacta un título corto y preciso acorde a las actividades ejecutadas.
+2. "resumenActividades": Corrige errores y amplía sustancialmente EN PRIMERA PERSONA (130 a 200 palabras) combinando un breve párrafo introductorio de contexto ("Durante mi servicio comunitario / práctica en..., realicé las siguientes actividades:") con 4 a 6 viñetas detalladas en líneas separadas por "\\n", empezando cada viñeta con "• " que expliquen con rigor técnico/operativo cada actividad que ejecuté según el borrador y el certificado PDF (sin copiar textualmente).
+3. "contribucionConocimientos": Corrige errores y redacta una explicación amplia, argumentada y formal EN PRIMERA PERSONA (110 a 160 palabras) sobre cómo estas actividades contribuyeron a mi formación y al perfil de egreso de mi carrera, vinculando mi experiencia práctica con competencias técnicas, organizacionales y de trabajo colaborativo.
+4. "resultadosAprendizaje": Corrige errores y desarrolla un texto amplio y estructurado EN PRIMERA PERSONA (100 a 150 palabras), combinando un párrafo inicial con 3 o 4 viñetas en líneas separadas por "\\n" ("• ") que detallen los resultados de aprendizaje específicos del perfil de egreso que alcancé o reforcé.
+5. "asignaturasMalla": Lee las actividades y el borrador, y selecciona entre 4 y 6 asignaturas reales de la Malla Curricular oficial provista (con su nombre y código exactos entre paréntesis). Para cada asignatura explica en primera persona o de forma técnica directa las temáticas concretas que apliqué durante la actividad. Formato OBLIGATORIO: UNA POR LÍNEA (separadas por "\\n") empezando cada línea con "• Nombre exacto (CÓDIGO): Temáticas específicas aplicadas". PROHIBIDO incluir asignaturas de Trabajo de Integración Curricular o Examen Complexivo.`
           }
         ],
         temperature: 0.4,
@@ -474,6 +476,28 @@ Instrucciones estrictas para el JSON (TODO redactado en PRIMERA PERSONA DEL SING
         502
       );
     }
+
+    const tituloCertificado = String(mejorado?.tituloCertificado || '').trim();
+    if (tituloCertificado) {
+      formulario.tituloCertificado = tituloCertificado;
+    }
+
+    const areaOEmpresa =
+      formulario.entidadReceptora?.razonSocial ||
+      aula.datosInstitucion?.razonSocial ||
+      'Institución Formadora';
+    const horasCert =
+      aula.certificadoPdf?.horasDetectadas ||
+      formulario.horasCertificado ||
+      formulario.totalHoras ||
+      aula.horasRequeridas;
+
+    formulario.documentacionSoporte = construirTextoSeccion4Estandar({
+      modalidad: aula.modalidad,
+      areaOEmpresa,
+      tituloCertificado: tituloCertificado || formulario.tituloCertificado || 'Certificado de Actividades',
+      horasCertificado: horasCert
+    });
 
     formulario.contenidoIa.resumenActividades = resumenActividades;
     formulario.contenidoIa.contribucionConocimientos = contribucionConocimientos;
