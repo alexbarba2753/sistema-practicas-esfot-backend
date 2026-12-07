@@ -409,10 +409,15 @@ ${contextoMalla || 'No disponible'}
 
 Instrucciones estrictas para el JSON (TODO redactado en PRIMERA PERSONA DEL SINGULAR, nunca menciones "el estudiante"):
 1. "tituloCertificado": Extrae del texto del certificado PDF el título o nombre exacto del curso, programa o actividad certificada (en su idioma original español o inglés, o traducido brevemente al español si ayuda a la claridad). Si el certificado no menciona un título explícito, redacta un título corto y preciso acorde a las actividades ejecutadas.
-2. "resumenActividades": Corrige errores y amplía sustancialmente EN PRIMERA PERSONA (130 a 200 palabras) combinando un breve párrafo introductorio de contexto ("Durante mi servicio comunitario / práctica en..., realicé las siguientes actividades:") con 4 a 6 viñetas detalladas en líneas separadas por "\\n", empezando cada viñeta con "• " que expliquen con rigor técnico/operativo cada actividad que ejecuté según el borrador y el certificado PDF (sin copiar textualmente).
-3. "contribucionConocimientos": Corrige errores y redacta una explicación amplia, argumentada y formal EN PRIMERA PERSONA (110 a 160 palabras) sobre cómo estas actividades contribuyeron a mi formación y al perfil de egreso de mi carrera, vinculando mi experiencia práctica con competencias técnicas, organizacionales y de trabajo colaborativo.
-4. "resultadosAprendizaje": Corrige errores y desarrolla un texto amplio y estructurado EN PRIMERA PERSONA (100 a 150 palabras), combinando un párrafo inicial con 3 o 4 viñetas en líneas separadas por "\\n" ("• ") que detallen los resultados de aprendizaje específicos del perfil de egreso que alcancé o reforcé.
-5. "asignaturasMalla": Lee las actividades y el borrador, y selecciona entre 4 y 6 asignaturas reales de la Malla Curricular oficial provista (con su nombre y código exactos entre paréntesis). Para cada asignatura explica en primera persona o de forma técnica directa las temáticas concretas que apliqué durante la actividad. Formato OBLIGATORIO: UNA POR LÍNEA (separadas por "\\n") empezando cada línea con "• Nombre exacto (CÓDIGO): Temáticas específicas aplicadas". PROHIBIDO incluir asignaturas de Trabajo de Integración Curricular o Examen Complexivo.`
+2. "resumenActividades": Corrige errores y amplía sustancialmente EN PRIMERA PERSONA (110 a 170 palabras) en 3 a 5 viñetas detalladas en líneas separadas por "\\n", empezando cada viñeta con "* " que expliquen con rigor técnico/operativo cada actividad que ejecuté según el borrador y el certificado PDF (sin copiar textualmente).
+3. "contribucionConocimientos": Corrige errores y redacta 1 a 3 viñetas amplias, argumentadas y formales EN PRIMERA PERSONA (90 a 140 palabras), empezando cada línea con "* ", explicando cómo estas actividades contribuyeron a mi formación y al perfil de egreso de mi carrera.
+4. "resultadosAprendizaje": Corrige errores y desarrolla 2 a 4 viñetas claras y estructuradas EN PRIMERA PERSONA (80 a 130 palabras) en líneas separadas por "\\n", empezando cada línea con "* ", que detallen los resultados de aprendizaje específicos del perfil de egreso que alcancé o reforcé.
+5. "asignaturasMalla": Lee las actividades y el borrador, y selecciona entre 3 y 5 asignaturas reales de la Malla Curricular oficial provista (con su nombre y código exactos entre paréntesis). Para cada asignatura usa EXACTAMENTE DOS LÍNEAS separadas por "\\n": primero la asignatura con asterisco "* Nombre exacto (CÓDIGO)" y en la línea inmediatamente siguiente las temáticas aplicadas empezando con " - Temáticas concretas aplicadas". Ejemplo exacto:
+* Introducción a las TICS (ICOD142)
+ - Ofimática, hojas de cálculo y gestión de información digital
+* Comunicación Oral y Escrita (CSHD111)
+ - Comunicación efectiva, redacción de informes y trabajo en equipo
+PROHIBIDO incluir asignaturas de Trabajo de Integración Curricular o Examen Complexivo.`
           }
         ],
         temperature: 0.4,
@@ -433,11 +438,28 @@ Instrucciones estrictas para el JSON (TODO redactado en PRIMERA PERSONA DEL SING
       throw errorHttp(`No se pudo mejorar el formulario con IA (Groq): ${err.message}`, 502);
     }
 
-    const asignaturasFiltradas = String(mejorado?.asignaturasMalla || '')
-      .split('\n')
-      .map((l) => l.trim())
-      .filter((l) => l && !ES_MATERIA_TITULACION(l))
-      .join('\n');
+    const lineasMallaRaw = String(mejorado?.asignaturasMalla || '').split('\n');
+    const lineasMallaLimpias = [];
+    let omitirSiguienteDetalle = false;
+    for (const linea of lineasMallaRaw) {
+      const trimmed = linea.trim();
+      if (!trimmed) continue;
+      if (ES_MATERIA_TITULACION(trimmed)) {
+        omitirSiguienteDetalle = true;
+        continue;
+      }
+      if (omitirSiguienteDetalle && /^[-–—]\s*/.test(trimmed)) {
+        omitirSiguienteDetalle = false;
+        continue;
+      }
+      omitirSiguienteDetalle = false;
+      if (/^[-–—]\s*/.test(trimmed)) {
+        lineasMallaLimpias.push(` - ${trimmed.replace(/^[-–—]\s*/, '')}`);
+      } else {
+        lineasMallaLimpias.push(trimmed);
+      }
+    }
+    const asignaturasFiltradas = lineasMallaLimpias.join('\n');
 
     const resumenActividades = String(mejorado?.resumenActividades || '').trim();
     const contribucionConocimientos = String(mejorado?.contribucionConocimientos || '').trim();

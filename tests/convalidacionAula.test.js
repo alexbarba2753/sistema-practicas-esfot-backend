@@ -289,7 +289,7 @@ describe('Flujo completo de aulas temporales de Convalidacion (FCP_001A + Certif
   it('debe generar el Excel FCP_001A desde plantilla limpia copiando secciones 1-10', async () => {
     const { buffer, filename } = await excelService.generarExcelInformeConvalidacionFcp001a({
       aula: {
-        carrera: '(RRA) Tecnología Superior en Desarrollo de Software',
+        carrera: '(RRA20) Desarrollo de Software',
         modalidad: 'laboral',
         fechaInicio: new Date('2025-12-26T00:00:00Z'),
         fechaFin: new Date('2025-12-26T00:00:00Z'),
@@ -323,7 +323,7 @@ describe('Flujo completo de aulas temporales de Convalidacion (FCP_001A + Certif
           ciudad: 'Bogotá, Colombia',
           telefono: 'N/A',
           celular: 'N/A',
-          correo: 'N/A',
+          correo: 'info@platzi.com',
           tipoEntidad: 'ORGANISMO INTERNACIONAL',
           campoAmplio: 'EDUCACION',
           campoEspecifico: 'Educación',
@@ -331,10 +331,10 @@ describe('Flujo completo de aulas temporales de Convalidacion (FCP_001A + Certif
           nombreProyecto: 'N/A'
         },
         contenidoIa: {
-          resumenActividades: 'Resumen mejorado con IA.',
-          contribucionConocimientos: 'Contribucion mejorada.',
-          resultadosAprendizaje: 'Resultados mejorados.',
-          asignaturasMalla: 'Programación (TDSD214).'
+          resumenActividades: '• Resumen mejorado con IA.',
+          contribucionConocimientos: '* Contribucion mejorada.',
+          resultadosAprendizaje: '* Resultados mejorados.',
+          asignaturasMalla: '* Programación (TDSD214)\n - Desarrollo y pruebas de software.'
         },
         seguimientoTutor: {
           completadoPorTutor: true,
@@ -356,10 +356,10 @@ describe('Flujo completo de aulas temporales de Convalidacion (FCP_001A + Certif
           observacionesComision: 'Aprobado en sesion CPP.',
           fechaRecepcionComision: new Date('2026-01-22T00:00:00Z'),
           fechaResolucion: new Date('2026-01-25T00:00:00Z'),
-          nombrePresidenteComision: 'Ing. Presidente CPP',
+          nombrePresidenteComision: 'Ing. Eduardo Mauricio Vásquez Falcones, MSc.',
           fechaRecepcionDecano: new Date('2026-01-26T00:00:00Z'),
           fechaAutorizacionDecano: new Date('2026-01-27T00:00:00Z'),
-          nombreDecano: 'MSc. Director ESFOT'
+          nombreDecano: 'Dra. Ing. Eliana Jiménez Álvaro'
         }
       }
     });
@@ -368,13 +368,35 @@ describe('Flujo completo de aulas temporales de Convalidacion (FCP_001A + Certif
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(buffer);
     const ws = wb.getWorksheet('FORMULARIO');
+    expect(ws.getCell('C5').value).toBe('(RRA20) Desarrollo de Software');
     expect(ws.getCell('A14').value).toBe('X');
     expect(ws.getCell('C26').value).toBe('Iván Andrés Panchi Chávez');
-    expect(ws.getCell('C28').value).toBe('ivan.panchi@epn.edu.ec / ivan.personal@gmail.com');
+    expect(ws.getCell('C28').value).toEqual({
+      text: 'ivan.panchi@epn.edu.ec / ivan.personal@gmail.com',
+      hyperlink: 'mailto:ivan.panchi@epn.edu.ec'
+    });
+    expect(ws.getCell('C28').font.underline).toBe(true);
     expect(ws.getCell('H28').value).toBe('N/A');
+    expect(ws.getCell('H28').alignment.horizontal).toBe('center');
     expect(ws.getCell('J28').value).toBe('0985510920');
+    expect(ws.getCell('J28').alignment.horizontal).toBe('center');
     expect(ws.getCell('C34').value).toBe('Platzi');
-    expect(ws.getCell('A48').value).toBe('Resumen mejorado con IA.');
+    expect(ws.getCell('D38').value).toEqual({
+      text: 'info@platzi.com',
+      hyperlink: 'mailto:info@platzi.com'
+    });
+    expect(ws.getCell('D38').alignment.horizontal).toBe('center');
+    expect(ws.getCell('D39').font.bold).toBe(true);
+    expect(ws.getCell('D39').alignment.horizontal).toBe('center');
+    expect(Boolean(ws.getCell('D40').font.bold)).toBe(false);
+    expect(ws.getCell('A48').value).toBe('* Resumen mejorado con IA.');
+    expect(ws.getRow(48).height).toBeLessThan(40);
+    expect(ws.getCell('A54').value).toEqual({
+      richText: [
+        { font: { name: 'Tahoma', size: 9, bold: true, color: { argb: 'FF000000' } }, text: '* Programación (TDSD214)\n' },
+        { font: { name: 'Tahoma', size: 9, color: { argb: 'FF000000' } }, text: ' - Desarrollo y pruebas de software.' }
+      ]
+    });
     expect(ws.getCell('C58').value).toBe('26/12/2025');
     expect(ws.getCell('H58').value).toBe('26/12/2025');
     expect(ws.getCell('C59').value).toBe('12 horas de Prácticas Pre-Profesionales');
@@ -390,23 +412,27 @@ describe('Flujo completo de aulas temporales de Convalidacion (FCP_001A + Certif
     expect(ws.getCell('A34').font).toMatchObject({ name: 'Tahoma', size: 9, bold: true });
     expect(ws.getCell('A37').font).toMatchObject({ name: 'Tahoma', size: 9, bold: true });
     expect(ws.getCell('A42').font).toMatchObject({ name: 'Tahoma', size: 9, bold: true });
-    expect(ws.getCell('C26').font).toMatchObject({ name: 'Tahoma', size: 9 });
-    expect(Boolean(ws.getCell('C26').font.bold)).toBe(false);
+    expect(ws.getCell('C26').font).toMatchObject({ name: 'Tahoma', size: 9, bold: true });
     expect(ws.getCell('C94').alignment.horizontal).toBe('center');
     expect(ws.getCell('C95').alignment.horizontal).toBe('center');
     expect(ws.getCell('A73').value).toBe('Validado por tutor EPN.');
     expect(ws.getCell('E74').value).toBe('12 horas de Prácticas Pre-Profesionales');
-    expect(ws.getCell('C78').value).toBe(12);
-    expect(ws.getCell('C79').value).toBe('Aprobado en sesion CPP.');
+    expect(ws.getCell('C78').value).toBe('X');
+    expect(ws.getCell('H78').value).toBe('');
+    expect(ws.getCell('C79').value).toBe('Se aprueban 12 horas de prácticas preprofesionales. Aprobado en sesion CPP.');
+    expect(ws.getCell('C79').alignment.horizontal).toBe('center');
     expect(ws.getCell('C83').value).toBe('20/01/2026');
     expect(ws.getCell('C84').value).toBe('21/01/2026');
     expect(ws.getCell('B88').value).toBe('Lorena Elizabeth Chulde Obando');
+    expect(ws.getCell('B88').alignment.horizontal).toBe('center');
     expect(ws.getCell('H83').value).toBe('22/01/2026');
     expect(ws.getCell('H84').value).toBe('25/01/2026');
-    expect(ws.getCell('G88').value).toBe('Ing. Presidente CPP');
+    expect(ws.getCell('G88').value).toBe('Ing. Eduardo Mauricio Vásquez Falcones, MSc.');
+    expect(ws.getCell('G88').alignment.horizontal).toBe('center');
     expect(ws.getCell('F91').value).toBe('26/01/2026');
     expect(ws.getCell('F92').value).toBe('27/01/2026');
-    expect(ws.getCell('D96').value).toBe('MSc. Director ESFOT');
+    expect(ws.getCell('D96').value).toBe('Dra. Ing. Eliana Jiménez Álvaro');
+    expect(ws.getCell('D96').alignment.horizontal).toBe('center');
   });
 
   it('debe rechazar valores invalidos de dictamen en docente y administrador', async () => {
