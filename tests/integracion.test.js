@@ -36,10 +36,9 @@ describe('Pruebas de integracion del flujo completo de practicas preprofesionale
       }
     });
 
-    const aulaCreada = await adminOrchestrator.crearAula({
+    const aulaCreada = await adminOrchestrator.crearAulaLaboral({
       nombre: 'Prácticas Laborales - Desarrollo Web',
       periodo: '2026-B',
-      modalidad: 'laboral',
       horasRequeridas: 240,
       docenteTutor: docenteId,
       estudiante: estudianteId

@@ -20,16 +20,9 @@ router.post('/ia/consulta', estudianteController.consultarAsistenteIa);
 // 3. Bitacora de actividades laborales
 router.post('/aulas/:aulaId/laborales', estudianteController.crearActividadLaboral);
 router.get('/aulas/:aulaId/laborales', estudianteController.listarActividadesLaborales);
-router.put('/aulas/:aulaId/laborales/:actividadId', estudianteController.actualizarActividadLaboral);
 router.put('/laborales/:actividadId', estudianteController.actualizarActividadLaboral);
 
-// 4. Bitacora de actividades comunitarias
-router.post('/aulas/:aulaId/comunitarias', estudianteController.crearActividadComunitaria);
-router.get('/aulas/:aulaId/comunitarias', estudianteController.listarActividadesComunitarias);
-router.put('/aulas/:aulaId/comunitarias/:actividadId', estudianteController.actualizarActividadComunitaria);
-router.put('/comunitarias/:actividadId', estudianteController.actualizarActividadComunitaria);
-
-// 5. Redaccion del informe de practicas (F_AA_119) y convalidacion (FCP-001A) asistida por IA
+// 4. Redaccion del informe de practicas (F_AA_119) y convalidacion (FCP-001A) asistida por IA
 router.put('/aulas/:aulaId/horario', estudianteController.configurarHorarioLaboral);
 router.get('/aulas/:aulaId/formulario-pendiente', estudianteController.obtenerFormularioPendiente);
 router.put('/aulas/:aulaId/formulario-pendiente', estudianteController.actualizarFormularioPendiente);

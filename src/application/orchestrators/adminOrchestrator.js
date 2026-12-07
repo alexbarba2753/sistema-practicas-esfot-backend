@@ -32,10 +32,6 @@ export const adminOrchestrator = {
   },
 
   // crea una nueva aula virtual laboral para asignar al estudiante con su tutor, procesando obligatoriamente los PDFs iniciales
-  async crearAula(datos, archivos = null) {
-    return await aulaService.crearAula(datos, archivos);
-  },
-
   async crearAulaLaboral(datos, archivos = null) {
     return await aulaService.crearAula({ ...datos, modalidad: 'laboral' }, archivos);
   },

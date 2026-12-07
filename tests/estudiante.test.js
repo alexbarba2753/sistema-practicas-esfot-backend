@@ -5,7 +5,6 @@ import { actividadService } from '../src/application/services/actividadService.j
 import { asistenteIaService } from '../src/application/services/asistenteIaService.js';
 import { AulaVirtual } from '../src/infrastructure/database/models/AulaVirtual.js';
 import { ActividadLaboral } from '../src/infrastructure/database/models/ActividadLaboral.js';
-import { ActividadComunitaria } from '../src/infrastructure/database/models/ActividadComunitaria.js';
 import { FormularioPendiente } from '../src/infrastructure/database/models/FormularioPendiente.js';
 import { FuenteInstitucional } from '../src/infrastructure/database/models/FuenteInstitucional.js';
 
@@ -96,46 +95,6 @@ describe('Pruebas del modulo Estudiante (estudianteOrchestrator)', () => {
         descripcion: 'Actualizacion de modulos y correccion de tests'
       });
     });
-
-    it('debe actualizar una actividad comunitaria pendiente', async () => {
-      const mockActualizada = {
-        success: true,
-        message: 'Actividad comunitaria actualizada exitosamente',
-        actividad: {
-          _id: 'com101',
-          horas: 5,
-          descripcion: 'Capacitacion actualizada'
-        }
-      };
-
-      jest.spyOn(actividadService, 'actualizarActividadComunitaria').mockResolvedValue(mockActualizada);
-
-      const resultado = await estudianteOrchestrator.actualizarActividadComunitaria('est123', 'com101', {
-        horas: 5,
-        descripcion: 'Capacitacion actualizada'
-      });
-
-      expect(resultado.success).toBe(true);
-      expect(resultado.actividad.horas).toBe(5);
-      expect(actividadService.actualizarActividadComunitaria).toHaveBeenCalledWith('est123', 'com101', {
-        horas: 5,
-        descripcion: 'Capacitacion actualizada'
-      });
-    });
-
-    it('debe permitir actualizar pasando aulaId si coincide con el aula de la actividad', async () => {
-      const mockActualizada = {
-        success: true,
-        message: 'Jornada laboral actualizada exitosamente',
-        actividad: { _id: 'act101', horas: 7 }
-      };
-
-      jest.spyOn(actividadService, 'actualizarActividadLaboral').mockResolvedValue(mockActualizada);
-
-      const resultado = await estudianteOrchestrator.actualizarActividadLaboral('est123', 'act101', { horas: 7 }, 'aulaLaboral101');
-      expect(resultado.success).toBe(true);
-      expect(actividadService.actualizarActividadLaboral).toHaveBeenCalledWith('est123', 'act101', { horas: 7 }, 'aulaLaboral101');
-    });
   });
 
   describe('Consultas al asistente de normativas (RAG)', () => {
@@ -220,54 +179,6 @@ describe('Pruebas del modulo Estudiante (estudianteOrchestrator)', () => {
         estudianteOrchestrator.actualizarActividadLaboral('est123', 'act101', {
           horas: 6,
           descripcion: 'Intento de modificacion laboral con expediente entregado'
-        })
-      ).rejects.toMatchObject({
-        statusCode: 403,
-        message: expect.stringContaining('expediente ya fue entregado')
-      });
-    });
-
-    it('debe rechazar la creacion de actividad comunitaria (crearActividadComunitaria) con HTTP 403 Forbidden cuando el expediente ya fue entregado', async () => {
-      jest.spyOn(AulaVirtual, 'findById').mockResolvedValue({
-        _id: 'aulaCom01',
-        estudiante: 'est123',
-        modalidad: 'comunitario',
-        estado: 'abierta',
-        expedienteEntregado: true
-      });
-
-      await expect(
-        estudianteOrchestrator.crearActividadComunitaria('est123', 'aulaCom01', {
-          fecha: '2026-10-06',
-          horas: 4,
-          comunidadOInstitucion: 'Comunidad San Jose',
-          descripcion: 'Intento de registro comunitario con expediente entregado'
-        })
-      ).rejects.toMatchObject({
-        statusCode: 403,
-        message: expect.stringContaining('expediente ya fue entregado')
-      });
-    });
-
-    it('debe rechazar la actualizacion de actividad comunitaria (actualizarActividadComunitaria) con HTTP 403 Forbidden cuando el expediente ya fue entregado', async () => {
-      jest.spyOn(ActividadComunitaria, 'findById').mockResolvedValue({
-        _id: 'com101',
-        estudiante: 'est123',
-        aulaVirtual: 'aulaCom01',
-        estadoAprobacion: 'pendiente'
-      });
-      jest.spyOn(AulaVirtual, 'findById').mockResolvedValue({
-        _id: 'aulaCom01',
-        estudiante: 'est123',
-        modalidad: 'comunitario',
-        estado: 'abierta',
-        expedienteEntregado: true
-      });
-
-      await expect(
-        estudianteOrchestrator.actualizarActividadComunitaria('est123', 'com101', {
-          horas: 5,
-          descripcion: 'Intento de modificacion comunitaria con expediente entregado'
         })
       ).rejects.toMatchObject({
         statusCode: 403,

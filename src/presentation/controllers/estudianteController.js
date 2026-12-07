@@ -42,38 +42,8 @@ export const estudianteController = {
 
   async actualizarActividadLaboral(req, res, next) {
     try {
-      const { actividadId, aulaId } = req.params;
-      const resultado = await estudianteOrchestrator.actualizarActividadLaboral(req.usuario.id, actividadId, req.body, aulaId);
-      res.json(resultado);
-    } catch (error) {
-      next(error);
-    }
-  },
-
-  async crearActividadComunitaria(req, res, next) {
-    try {
-      const { aulaId } = req.params;
-      const resultado = await estudianteOrchestrator.crearActividadComunitaria(req.usuario.id, aulaId, req.body);
-      res.status(201).json(resultado);
-    } catch (error) {
-      next(error);
-    }
-  },
-
-  async listarActividadesComunitarias(req, res, next) {
-    try {
-      const { aulaId } = req.params;
-      const resultado = await estudianteOrchestrator.listarActividadesComunitarias(aulaId, req.query);
-      res.json(resultado);
-    } catch (error) {
-      next(error);
-    }
-  },
-
-  async actualizarActividadComunitaria(req, res, next) {
-    try {
-      const { actividadId, aulaId } = req.params;
-      const resultado = await estudianteOrchestrator.actualizarActividadComunitaria(req.usuario.id, actividadId, req.body, aulaId);
+      const { actividadId } = req.params;
+      const resultado = await estudianteOrchestrator.actualizarActividadLaboral(req.usuario.id, actividadId, req.body);
       res.json(resultado);
     } catch (error) {
       next(error);

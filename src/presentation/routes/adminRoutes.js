@@ -26,7 +26,6 @@ router.patch('/usuarios/:id/estado', adminController.cambiarEstadoUsuario);
 // 2. Parametrizacion y Gestion de Aulas Virtuales
 router.post('/aulas-virtuales/laboral', uploadAulasArchivos, adminController.crearAulaLaboral);
 router.post('/aulas-virtuales/convalidaciones', uploadConvalidacionArchivos, adminController.crearAulaConvalidacion);
-router.post('/aulas-virtuales', uploadAulasArchivos, adminController.crearAula);
 router.get('/aulas-virtuales/pendientes-comision', adminController.listarExpedientesPendientesComision);
 router.put('/aulas-virtuales/:aulaId/formulario-pendiente', adminController.actualizarFormularioAdmin);
 router.post('/aulas-virtuales/:aulaId/comision-formulario', adminController.llenarComisionFormulario);

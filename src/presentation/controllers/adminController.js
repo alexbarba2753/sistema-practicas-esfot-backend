@@ -68,23 +68,9 @@ export const adminController = {
   },
 
   // Aulas Virtuales
-  async crearAula(req, res, next) {
-    try {
-      const archivos = req.files || (req.file ? { documento: [req.file] } : null);
-      const aula = await adminOrchestrator.crearAula(req.body, archivos);
-      res.status(201).json({
-        success: true,
-        message: 'Aula virtual creada y parametrizada con exito',
-        datos: aula
-      });
-    } catch (error) {
-      next(error);
-    }
-  },
-
   async crearAulaLaboral(req, res, next) {
     try {
-      const archivos = req.files || (req.file ? { documento: [req.file] } : null);
+      const archivos = req.files || null;
       const aula = await adminOrchestrator.crearAulaLaboral(req.body, archivos);
       res.status(201).json({
         success: true,

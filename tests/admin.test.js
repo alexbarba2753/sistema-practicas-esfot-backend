@@ -74,10 +74,9 @@ describe('Pruebas del modulo Administrador (adminOrchestrator)', () => {
 
       jest.spyOn(aulaService, 'crearAula').mockResolvedValue(mockAula);
 
-      const resultado = await adminOrchestrator.crearAula({
+      const resultado = await adminOrchestrator.crearAulaLaboral({
         nombre: 'Practica Laboral - Periodo 2026-B',
         periodo: '2026-B',
-        modalidad: MODALIDADES.LABORAL,
         docenteTutor: 'doc123',
         estudiante: 'est123',
         fechaFin: '2026-12-31'

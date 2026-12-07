@@ -26,29 +26,8 @@ export const estudianteOrchestrator = {
   },
 
   // modifica una jornada laboral registrada en la bitacora antes de que el docente la apruebe
-  async actualizarActividadLaboral(estudianteId, actividadId, datos, aulaId) {
-    if (aulaId) {
-      return await actividadService.actualizarActividadLaboral(estudianteId, actividadId, datos, aulaId);
-    }
+  async actualizarActividadLaboral(estudianteId, actividadId, datos) {
     return await actividadService.actualizarActividadLaboral(estudianteId, actividadId, datos);
-  },
-
-  // guarda una actividad de servicio comunitario con la institucion y beneficiarios
-  async crearActividadComunitaria(estudianteId, aulaId, datos) {
-    return await actividadService.crearActividadComunitaria(estudianteId, aulaId, datos);
-  },
-
-  // muestra el historial de actividades comunitarias registradas en el aula
-  async listarActividadesComunitarias(aulaId, filtros) {
-    return await actividadService.listarActividadesComunitarias(aulaId, filtros);
-  },
-
-  // edita los datos o evidencias de una actividad comunitaria pendiente de aprobacion
-  async actualizarActividadComunitaria(estudianteId, actividadId, datos, aulaId) {
-    if (aulaId) {
-      return await actividadService.actualizarActividadComunitaria(estudianteId, actividadId, datos, aulaId);
-    }
-    return await actividadService.actualizarActividadComunitaria(estudianteId, actividadId, datos);
   },
 
   // registra y calcula el horario semanal de practicas laborales por dia y bloques
