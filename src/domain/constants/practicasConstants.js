@@ -11,8 +11,10 @@ export const ESTADOS_USUARIO = {
 
 export const MODALIDADES = {
   LABORAL: 'laboral',
-  COMUNITARIO: 'comunitario'
+  COMUNITARIO: 'servicioComunitario'
 };
+
+export const NOMBRE_AULA_CONVALIDACION = 'Convalidación ESFOT';
 
 export const ESTADOS_AULA = {
   ABIERTA: 'abierta',

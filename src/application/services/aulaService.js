@@ -4,13 +4,35 @@ import { Usuario } from '../../infrastructure/database/models/Usuario.js';
 import { FormularioPendiente } from '../../infrastructure/database/models/FormularioPendiente.js';
 import { documentParserService } from './documentParserService.js';
 import { emailAdapter } from '../../infrastructure/adapters/emailAdapter.js';
-import { MODALIDADES, ROLES, ESTADOS_AULA, HORAS_REGLAMENTARIAS } from '../../domain/constants/practicasConstants.js';
+import {
+  MODALIDADES,
+  ROLES,
+  ESTADOS_AULA,
+  HORAS_REGLAMENTARIAS,
+  NOMBRE_AULA_CONVALIDACION
+} from '../../domain/constants/practicasConstants.js';
 import { errorHttp } from '../../domain/utils/errorHttp.js';
 import {
   escaparRegex,
   validarLongitudTexto,
   validarNumeroEnRango
 } from '../../domain/utils/validadoresEntrada.js';
+
+function validarNombreAulaConvalidacion(nombre) {
+  const limpio = String(nombre || '').trim();
+  const normalizado = limpio
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ');
+  if (normalizado !== 'convalidacion esfot') {
+    throw errorHttp(
+      `El nombre del aula de convalidacion debe tener exactamente el formato '${NOMBRE_AULA_CONVALIDACION}'`,
+      400
+    );
+  }
+  return NOMBRE_AULA_CONVALIDACION;
+}
 
 async function notificarCreacionAula({ aula, alumno, tutor, esConvalidacion }) {
   const tipoFormulario = esConvalidacion
@@ -91,7 +113,7 @@ export const aulaService = {
       throw errorHttp('Nombre, periodo, docente tutor y estudiante son obligatorios', 400);
     }
 
-    validarLongitudTexto(nombre, { campo: 'nombre', min: 3, max: 120 });
+    const nombreEstandar = validarNombreAulaConvalidacion(nombre);
     validarLongitudTexto(periodo, { campo: 'periodo', min: 4, max: 30 });
     if (carrera !== undefined) {
       validarLongitudTexto(carrera, { campo: 'carrera', min: 3, max: 120, permitirVacio: true });
@@ -268,7 +290,7 @@ export const aulaService = {
       throw errorHttp('Nombre, periodo, modalidad, docente tutor y estudiante son obligatorios', 400);
     }
 
-    validarLongitudTexto(nombre, { campo: 'nombre', min: 3, max: 120 });
+    const nombreEstandar = validarNombreAulaConvalidacion(nombre);
     validarLongitudTexto(periodo, { campo: 'periodo', min: 4, max: 30 });
 
     if (!Object.values(MODALIDADES).includes(modalidad)) {
@@ -316,7 +338,7 @@ export const aulaService = {
           : HORAS_REGLAMENTARIAS.COMUNITARIO;
 
     const nuevaAula = new AulaConvalidacion({
-      nombre: nombre.trim(),
+      nombre: nombreEstandar,
       periodo: periodo.trim(),
       modalidad,
       carrera: carreraFinal,
@@ -475,11 +497,13 @@ export const aulaService = {
   },
 
   async actualizarAula(id, datos) {
-    const { aula } = await buscarAulaPorIdCualquierTipo(id);
+    const { aula, esConvalidacion } = await buscarAulaPorIdCualquierTipo(id);
     if (!aula) throw errorHttp('Aula virtual no encontrada', 404);
 
     if (datos.nombre !== undefined) {
-      aula.nombre = validarLongitudTexto(datos.nombre, { campo: 'nombre', min: 3, max: 120 });
+      aula.nombre = esConvalidacion
+        ? validarNombreAulaConvalidacion(datos.nombre)
+        : validarLongitudTexto(datos.nombre, { campo: 'nombre', min: 3, max: 120 });
     }
     if (datos.periodo !== undefined) {
       aula.periodo = validarLongitudTexto(datos.periodo, { campo: 'periodo', min: 4, max: 30 });

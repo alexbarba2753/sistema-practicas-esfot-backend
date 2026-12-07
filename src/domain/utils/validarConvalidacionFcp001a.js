@@ -1,4 +1,5 @@
 import { errorHttp } from './errorHttp.js';
+import { MODALIDADES } from '../constants/practicasConstants.js';
 import { validarCedula } from './validarCedula.js';
 import {
   validarCelular,
@@ -192,7 +193,9 @@ export function formatearFechaDDMMAAAA(valor) {
 
 export function construirTextoSeccion4Estandar({ modalidad, areaOEmpresa, tituloCertificado, horasCertificado }) {
   const etiquetaModalidad =
-    modalidad === 'comunitario' ? 'Prácticas de Servicio Comunitario' : 'Prácticas Pre-Profesionales';
+    modalidad === MODALIDADES.COMUNITARIO
+      ? 'Prácticas de Servicio Comunitario'
+      : 'Prácticas Pre-Profesionales';
   const areaTexto = String(areaOEmpresa || '').trim() || 'Institución Formadora';
   const tituloTexto = String(tituloCertificado || '').trim() || 'Certificado de Actividades';
   const numHoras = Number(horasCertificado);
@@ -203,7 +206,9 @@ export function construirTextoSeccion4Estandar({ modalidad, areaOEmpresa, titulo
 export function construirTextoSeccion7HorasEstandar(horas, modalidad) {
   const numHoras = extraerNumeroHorasTexto(horas);
   const etiquetaModalidad =
-    modalidad === 'comunitario' ? 'Prácticas de Servicio Comunitario' : 'Prácticas Pre-Profesionales';
+    modalidad === MODALIDADES.COMUNITARIO
+      ? 'Prácticas de Servicio Comunitario'
+      : 'Prácticas Pre-Profesionales';
   return `${numHoras} horas de ${etiquetaModalidad}`;
 }
 
@@ -420,7 +425,7 @@ export function validarFormularioConvalidacionCompleto({
         mensaje: 'El aula es modalidad laboral; no debe marcar opciones de servicio comunitario (F14:F20)'
       });
     }
-  } else if (aula?.modalidad === 'comunitario') {
+  } else if (aula?.modalidad === MODALIDADES.COMUNITARIO) {
     if (marcasCom.length === 0) {
       agregarError(errores, {
         seccion: 'Sección 1 - ACTIVIDADES DE SERVICIO COMUNITARIO',
@@ -802,7 +807,7 @@ export function validarFormularioConvalidacionCompleto({
           mensaje: 'Inconsistencia de modalidad: el aula es laboral pero el certificado corresponde a servicio comunitario o vinculación'
         });
       } else if (
-        aula?.modalidad === 'comunitario' &&
+        aula?.modalidad === MODALIDADES.COMUNITARIO &&
         (certificadoAnalisis.esLaboralExplicito ||
           (certificadoAnalisis.esCursoPlataforma && !certificadoAnalisis.esComunitarioExplicito))
       ) {
