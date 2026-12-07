@@ -326,6 +326,22 @@ function aplicarCamposPorTipoAula(formulario, esConvalidacion, datos, aula = nul
   }
 }
 
+function validarDictamenEstricto(dictamenRaw) {
+  if (typeof dictamenRaw !== 'string' || !dictamenRaw.trim()) {
+    throw errorHttp(
+      "El campo 'dictamen' es obligatorio y solo acepta los valores 'Aprobado' o 'No Aprobado'",
+      400
+    );
+  }
+  const limpio = dictamenRaw.trim().toLowerCase();
+  if (limpio === 'aprobado') return 'Aprobado';
+  if (limpio === 'no aprobado') return 'No Aprobado';
+  throw errorHttp(
+    `Valor invalido para 'dictamen' ('${dictamenRaw.trim()}'). Solo se permiten los valores 'Aprobado' o 'No Aprobado'`,
+    400
+  );
+}
+
 async function buscarAulaPorId(aulaId, { populateEstudiante = false, populateDocente = false } = {}) {
   const aplicarPopulate = (query) => {
     let q = query;
@@ -1032,7 +1048,7 @@ export const expedienteService = {
       }
     }
 
-    const dictamen = datos.dictamen === 'No Aprobado' ? 'No Aprobado' : 'Aprobado';
+    const dictamen = validarDictamenEstricto(datos.dictamen);
     const observaciones = validarLongitudTexto(datos.observaciones ?? datos.observacionesFinales ?? '', {
       campo: 'observaciones',
       min: 1,
@@ -1052,14 +1068,6 @@ export const expedienteService = {
       );
     }
 
-    if (!formulario.seguimientoTutor?.completadoPorTutor) {
-      const seccionMsg = esConvalidacion ? 'la Seccion 9' : 'la Seccion 6';
-      throw errorHttp(
-        `Debe completar primero ${seccionMsg} (evaluar-formulario) antes de emitir el dictamen del docente`,
-        400
-      );
-    }
-
     if (dictamen === 'No Aprobado') {
       if (!observaciones) {
         throw errorHttp('Debe ingresar las observaciones al devolver o rechazar la practica', 400);
@@ -1069,6 +1077,9 @@ export const expedienteService = {
       await aula.save();
 
       formulario.estado = 'observado';
+      if (!formulario.seguimientoTutor) {
+        formulario.seguimientoTutor = {};
+      }
       formulario.seguimientoTutor.observacionesMejora = observaciones;
       if (Array.isArray(datos.seccionesObservadas)) {
         formulario.seccionesObservadas = datos.seccionesObservadas.map((s) => String(s).trim()).filter(Boolean);
@@ -1084,6 +1095,14 @@ export const expedienteService = {
         formularioEstado: formulario.estado,
         aulaEstado: aula.estado
       };
+    }
+
+    if (!formulario.seguimientoTutor?.completadoPorTutor) {
+      const seccionMsg = esConvalidacion ? 'la Seccion 9' : 'la Seccion 6';
+      throw errorHttp(
+        `Debe completar primero ${seccionMsg} (evaluar-formulario) antes de aprobar el expediente`,
+        400
+      );
     }
 
     if (esConvalidacion && !formulario.validadoPorDocente) {
@@ -1471,9 +1490,8 @@ export const expedienteService = {
     let formulario = await FormularioPendiente.findOne({ aulaVirtual: aulaId });
     if (!formulario) throw errorHttp('No se encontro el formulario pendiente del aula', 404);
 
-    const aprobado = datos.dictamen
-      ? datos.dictamen !== 'No Aprobado'
-      : Boolean(datos.avalaAprobacion === true || String(datos.avalaAprobacion).toLowerCase() === 'true');
+    const dictamen = validarDictamenEstricto(datos.dictamen);
+    const aprobado = dictamen === 'Aprobado';
     const observaciones = validarLongitudTexto(datos.observaciones ?? '', {
       campo: 'observaciones',
       min: 1,

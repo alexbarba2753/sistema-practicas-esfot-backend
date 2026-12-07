@@ -371,4 +371,44 @@ describe('Flujo completo de aulas temporales de Convalidacion (FCP_001A + Certif
     expect(ws.getCell('F92').value).toBe('27/01/2026');
     expect(ws.getCell('D96').value).toBe('MSc. Director ESFOT');
   });
+
+  it('debe rechazar valores invalidos de dictamen en docente y administrador', async () => {
+    const mockAula = {
+      _id: 'convAula2',
+      docenteTutor: 'doc1',
+      estudiante: 'est1',
+      modalidad: 'comunitario',
+      estado: 'abierta',
+      expedienteEntregado: true,
+      save: jest.fn().mockResolvedValue(true)
+    };
+    const mockForm = {
+      _id: 'formConv2',
+      aulaVirtual: 'convAula2',
+      estado: 'en_revision',
+      validadoPorDocente: true,
+      seguimientoTutor: { completadoPorTutor: true },
+      save: jest.fn().mockResolvedValue(true)
+    };
+
+    jest.spyOn(AulaVirtual, 'findOne').mockResolvedValue(null);
+    jest.spyOn(AulaConvalidacion, 'findOne').mockResolvedValue(mockAula);
+    jest.spyOn(AulaVirtual, 'findById').mockResolvedValue(null);
+    jest.spyOn(AulaConvalidacion, 'findById').mockResolvedValue(mockAula);
+    jest.spyOn(FormularioPendiente, 'findOne').mockResolvedValue(mockForm);
+
+    await expect(
+      docenteOrchestrator.cerrarPractica('convAula2', 'doc1', {
+        dictamen: 'Aprobadoss',
+        observaciones: 'Intento con dictamen mal escrito'
+      })
+    ).rejects.toMatchObject({ statusCode: 400 });
+
+    await expect(
+      adminOrchestrator.dictamenFinalComision('convAula2', 'admin1', {
+        dictamen: 'Aprobadoss',
+        observaciones: 'Intento con dictamen mal escrito'
+      })
+    ).rejects.toMatchObject({ statusCode: 400 });
+  });
 });
