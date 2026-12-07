@@ -166,87 +166,109 @@ describe('Pruebas del servicio de analisis de documentos normativos (documentPar
       const workbook = new ExcelJS.Workbook();
       const sheet = workbook.addWorksheet('FORMULARIO');
       sheet.getCell('J1').value = 'FCP_001A';
+      sheet.getCell('C5').value = '(RRA20) Desarrollo de Software';
       sheet.getCell('A6').value = 'INFORME DE CONVALIDACIÓN DE PRÁCTICAS PREPROFESIONALES';
-      sheet.getCell(overrides.marca || 'A14').value = 'X';
-      sheet.getCell('C26').value = overrides.nombre || 'Iván Andrés Panchi Chávez';
-      sheet.getCell('C27').value = overrides.cedula || '1754768990';
-      sheet.getCell('C28').value = 'ivan.panchi@epn.edu.ec';
+      if (overrides.marca !== null) {
+        sheet.getCell(overrides.marca || 'A14').value = 'X';
+      }
+      sheet.getCell('C26').value = overrides.nombre !== undefined ? overrides.nombre : 'Iván Andrés Panchi Chávez';
+      sheet.getCell('C27').value = overrides.cedula !== undefined ? overrides.cedula : '1754768990';
+      sheet.getCell('C28').value = overrides.correo !== undefined ? overrides.correo : 'ivan.panchi@epn.edu.ec';
+      sheet.getCell('H28').value = overrides.telefono !== undefined ? overrides.telefono : 'N/A';
+      sheet.getCell('J28').value = overrides.celular !== undefined ? overrides.celular : '0987654321';
       sheet.getCell('A31').value = overrides.sec4 !== undefined ? overrides.sec4 : 'Se adjunta certificado PDF.';
       sheet.getCell('C34').value = 'Udemy';
       sheet.getCell('C35').value = 'N/A';
       sheet.getCell('C36').value = '600 Harrison St';
+      sheet.getCell('B37').value = 'San Francisco / EE.UU.';
       sheet.getCell('H37').value = 'N/A';
       sheet.getCell('J37').value = 'N/A';
+      sheet.getCell('D38').value = 'soporte@udemy.com';
+      sheet.getCell('D39').value = 'PRIVADA';
+      sheet.getCell('D40').value = 'TECNOLOGIAS DE LA INFORMACION Y LA COMUNICACION (TIC)';
+      sheet.getCell('D41').value = 'Tecnologías de la información y la comunicación (TIC)';
+      sheet.getCell('D42').value = 'N/A';
+      sheet.getCell('H42').value = 'N/A';
       sheet.getCell('A48').value = 'Aprendizaje de desarrollo web con HTML y CSS.';
       sheet.getCell('A50').value = 'Fortalecimiento del perfil tecnico.';
       sheet.getCell('A52').value = 'Creacion de interfaces web.';
       sheet.getCell('A54').value = 'Programacion (TDSD214).';
       sheet.getCell('C58').value = new Date('2025-10-15T00:00:00Z');
-      sheet.getCell('H58').value = new Date('2025-10-15T00:00:00Z');
-      sheet.getCell('C59').value = overrides.horas !== undefined ? overrides.horas : '3,5 horas de prácticas';
-      sheet.getCell('B63').value = overrides.nombreResp || 'Iván Andrés Panchi Chávez';
-      sheet.getCell('I63').value = overrides.cedulaResp || '1754768990';
+      sheet.getCell('H58').value = overrides.fechaFin !== undefined ? overrides.fechaFin : new Date('2025-10-15T00:00:00Z');
+      sheet.getCell('C59').value = overrides.horas !== undefined ? overrides.horas : '15 horas de prácticas';
+      sheet.getCell('B63').value = overrides.nombreResp !== undefined ? overrides.nombreResp : 'Iván Andrés Panchi Chávez';
+      sheet.getCell('I63').value = overrides.cedulaResp !== undefined ? overrides.cedulaResp : '1754768990';
       sheet.getCell('B65').value = new Date('2026-01-19T00:00:00Z');
       return await workbook.xlsx.writeBuffer();
     };
 
-    it('debe rechazar con error 400 si faltan campos obligatorios en el Excel', async () => {
+    it('debe rechazar con error 400 agrupado por seccion y columna/fila si faltan campos amarillos', async () => {
       const workbook = new ExcelJS.Workbook();
       workbook.addWorksheet('FORMULARIO');
       const buffer = await workbook.xlsx.writeBuffer();
 
+      await expect(documentParserService.validarYProcesarExcelFcp001a(buffer)).rejects.toMatchObject({
+        statusCode: 400,
+        message: expect.stringContaining('Faltan campos obligatorios')
+      });
       await expect(documentParserService.validarYProcesarExcelFcp001a(buffer)).rejects.toThrow(
-        'El formulario Excel FCP-001A tiene campos obligatorios incompletos'
+        'Nombres y Apellidos (Columna C Fila 26)'
       );
     });
 
-    it('debe extraer datos correctamente si el Excel contiene todas las secciones del estudiante completas', async () => {
-      const buffer = await crearExcelFcp001aValido({ sec4: '' });
-      const resultado = await documentParserService.validarYProcesarExcelFcp001a(buffer, 'laboral', {
-        nombres: 'Iván Andrés',
-        apellidos: 'Panchi Chávez',
-        cedula: '1754768990'
+    it('debe extraer datos sin bloquear por cruces o formato al crear aula si los campos amarillos estan llenos', async () => {
+      const excelBuffer = await crearExcelFcp001aValido({
+        correo: 'otro.correo@gmail.com',
+        fechaFin: new Date('2025-10-10T00:00:00Z')
       });
-
-      expect(resultado.success).toBe(true);
-      expect(resultado.estudianteNombre).toBe('Iván Andrés Panchi Chávez');
-      expect(resultado.cedula).toBe('1754768990');
-      expect(resultado.razonSocial).toBe('Udemy');
-      expect(resultado.horasSolicitadas).toBe(3.5);
-      expect(resultado.documentacionSoporte).toBe('Listar los documentos que se adjuntan');
-    });
-
-    it('debe aprobar validacion cruzada con nombre parcial en certificado Udemy y horas decimales', async () => {
-      const excelBuffer = await crearExcelFcp001aValido();
       jest
         .spyOn(documentParserService, 'extraerTexto')
-        .mockResolvedValue('CERTIFICADO DE FINALIZACIÓN\nANDRES PANCHI\nDuración 3.5 horas en total\nudemy');
+        .mockResolvedValue('CERTIFICADO\nOTRA PERSONA\nDuración 3.5 horas');
 
       const res = await documentParserService.validarDocumentosConvalidacion(
         { originalname: 'fcp.xlsx', mimetype: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: excelBuffer },
         { originalname: 'cert.pdf', mimetype: 'application/pdf', buffer: Buffer.from('pdf') },
         'laboral',
-        { nombres: 'Iván Andrés', apellidos: 'Panchi Chávez', cedula: '1754768990' }
+        { nombres: 'Iván Andrés', apellidos: 'Panchi Chávez', cedula: '1754768990', correo: 'ivan.panchi@epn.edu.ec' }
       );
 
-      expect(res.datosExcel.horasSolicitadas).toBe(3.5);
+      expect(res.datosExcel.success).toBe(true);
+      expect(res.datosExcel.estudianteNombre).toBe('Iván Andrés Panchi Chávez');
+      expect(res.datosExcel.horasSolicitadas).toBe(15);
       expect(res.certificadoAnalisis.horasMaximas).toBe(3.5);
     });
 
-    it('debe rechazar si el certificado no concuerda en nombre, horas o modalidad', async () => {
+    it('debe rechazar si el certificado no es PDF o el formulario no es Excel al crear aula', async () => {
       const excelBuffer = await crearExcelFcp001aValido();
+      const certFile = { originalname: 'cert.docx', mimetype: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: Buffer.from('x') };
       const excelFile = { originalname: 'fcp.xlsx', mimetype: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: excelBuffer };
-      const certFile = { originalname: 'cert.pdf', mimetype: 'application/pdf', buffer: Buffer.from('pdf') };
-      const est = { nombres: 'Iván Andrés', apellidos: 'Panchi Chávez', cedula: '1754768990' };
 
-      jest.spyOn(documentParserService, 'extraerTexto').mockResolvedValueOnce('CERTIFICADO\nOTRA PERSONA\nDuración 3.5 horas');
-      await expect(documentParserService.validarDocumentosConvalidacion(excelFile, certFile, 'laboral', est)).rejects.toThrow('no concuerda con el certificado');
+      await expect(
+        documentParserService.validarDocumentosConvalidacion(excelFile, certFile, 'laboral', {})
+      ).rejects.toThrow('formato PDF');
 
-      jest.spyOn(documentParserService, 'extraerTexto').mockResolvedValueOnce('CERTIFICADO\nANDRES PANCHI\nSERVICIO COMUNITARIO\n3.5 horas');
-      await expect(documentParserService.validarDocumentosConvalidacion(excelFile, certFile, 'laboral', est)).rejects.toThrow('Inconsistencia de modalidad');
+      await expect(
+        documentParserService.validarDocumentosConvalidacion(
+          { originalname: 'fcp.xls', mimetype: 'application/vnd.ms-excel', buffer: excelBuffer },
+          { originalname: 'cert.pdf', mimetype: 'application/pdf', buffer: Buffer.from('pdf') },
+          'laboral',
+          {}
+        )
+      ).rejects.toThrow('Excel valido');
+    });
 
-      jest.spyOn(documentParserService, 'extraerTexto').mockResolvedValueOnce('CERTIFICADO\nANDRES PANCHI\nDuración 10 horas');
-      await expect(documentParserService.validarDocumentosConvalidacion(excelFile, certFile, 'laboral', est)).rejects.toThrow('Inconsistencia de horas');
+    it('debe detectar horas en certificados en ingles como freeCodeCamp (hours / hour)', async () => {
+      const analisis240 = documentParserService.analizarCertificadoConvalidacion(
+        'freeCodeCamp\nThis certifies that Jairo Maigua\nrepresenting approximately 240 hours of work'
+      );
+      expect(analisis240.horasDetectadas).toContain(240);
+      expect(analisis240.horasMaximas).toBe(240);
+      expect(analisis240.esCursoPlataforma).toBe(true);
+
+      const analisis300 = documentParserService.analizarCertificadoConvalidacion(
+        'This certifies that Jairo Maigua\nrepresenting approximately 300 hours of work'
+      );
+      expect(analisis300.horasMaximas).toBe(300);
     });
   });
 });

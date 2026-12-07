@@ -11,6 +11,7 @@ import { documentParserService } from './documentParserService.js';
 import { emailAdapter } from '../../infrastructure/adapters/emailAdapter.js';
 import { errorHttp } from '../../domain/utils/errorHttp.js';
 import { validarYCalcularHorarioSemanal } from '../../domain/utils/validarHorario.js';
+import { esObjectIdValido } from '../../domain/utils/validadoresEntrada.js';
 import {
   extraerNumeroHorasTexto,
   formatearFechaDDMMAAAA,
@@ -841,7 +842,8 @@ export const expedienteService = {
     const { aula, esConvalidacion } = await buscarAulaPorId(aulaId);
     if (!aula) throw errorHttp('Aula virtual no encontrada', 404);
 
-    if (aula.estudiante?.toString() !== estudianteId.toString()) {
+    const estIdAula = aula.estudiante?._id ? aula.estudiante._id.toString() : aula.estudiante?.toString();
+    if (estIdAula !== estudianteId.toString()) {
       throw errorHttp('No tienes permiso para entregar este expediente', 403);
     }
 
@@ -1417,7 +1419,7 @@ export const expedienteService = {
 
     if (datos.nombrePresidenteComision !== undefined) {
       nuevaRes.nombrePresidenteComision = String(datos.nombrePresidenteComision).trim();
-    } else if (!esActualizacion && !nuevaRes.nombrePresidenteComision && adminId) {
+    } else if (!esActualizacion && !nuevaRes.nombrePresidenteComision && adminId && esObjectIdValido(String(adminId))) {
       const adminUser = await Usuario.findById(adminId);
       if (adminUser) {
         nuevaRes.nombrePresidenteComision = [adminUser.nombres, adminUser.apellidos].filter(Boolean).join(' ');
@@ -1532,7 +1534,7 @@ export const expedienteService = {
     }
 
     let nombrePresidente = resActual.nombrePresidenteComision || '';
-    if (!nombrePresidente && adminId) {
+    if (!nombrePresidente && adminId && esObjectIdValido(String(adminId))) {
       const adminUser = await Usuario.findById(adminId);
       if (adminUser) {
         nombrePresidente = [adminUser.nombres, adminUser.apellidos].filter(Boolean).join(' ');

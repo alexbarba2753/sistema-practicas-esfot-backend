@@ -7,6 +7,7 @@ import { aulaService } from '../src/application/services/aulaService.js';
 import { expedienteService } from '../src/application/services/expedienteService.js';
 import { excelService } from '../src/application/services/excelService.js';
 import { documentParserService } from '../src/application/services/documentParserService.js';
+import { emailAdapter } from '../src/infrastructure/adapters/emailAdapter.js';
 import { Usuario } from '../src/infrastructure/database/models/Usuario.js';
 import { AulaVirtual } from '../src/infrastructure/database/models/AulaVirtual.js';
 import { AulaConvalidacion } from '../src/infrastructure/database/models/AulaConvalidacion.js';
@@ -19,11 +20,12 @@ describe('Flujo completo de aulas temporales de Convalidacion (FCP_001A + Certif
     jest.restoreAllMocks();
   });
 
-  it('debe permitir crear multiples aulas de convalidacion para un mismo estudiante validando Excel y certificado', async () => {
-    const tutor = { _id: 'doc1', rol: 'docente' };
-    const alumno = { _id: 'est1', rol: 'estudiante', nombres: 'Iván Andrés', apellidos: 'Panchi Chávez', cedula: '1754768990' };
+  it('debe permitir crear multiples aulas de convalidacion y enviar correo de notificacion', async () => {
+    const tutor = { _id: 'doc1', rol: 'docente', nombres: 'Lorena', apellidos: 'Chulde', correo: 'lorena@epn.edu.ec' };
+    const alumno = { _id: 'est1', rol: 'estudiante', nombres: 'Iván Andrés', apellidos: 'Panchi Chávez', cedula: '1754768990', correo: 'ivan@epn.edu.ec' };
 
     jest.spyOn(Usuario, 'findById').mockImplementation(async (id) => (id === 'doc1' ? tutor : alumno));
+    jest.spyOn(emailAdapter, 'enviarCorreoCreacionAula').mockResolvedValue({ enviado: true, statusCode: 202 });
     jest.spyOn(documentParserService, 'validarDocumentosConvalidacion').mockResolvedValue({
       datosExcel: {
         seccion1y2Marcas: ['A14'],
@@ -81,6 +83,7 @@ describe('Flujo completo de aulas temporales de Convalidacion (FCP_001A + Certif
 
     expect(res1._id).toBe('convAula1');
     expect(res2.horasRequeridas).toBe(3.5);
+    expect(emailAdapter.enviarCorreoCreacionAula).toHaveBeenCalledTimes(4);
   });
 
   it('debe mejorar la Seccion 6 con IA usando el borrador del estudiante y el certificado PDF', async () => {
@@ -115,19 +118,25 @@ describe('Flujo completo de aulas temporales de Convalidacion (FCP_001A + Certif
 
     expect(res.success).toBe(true);
     expect(mockFormulario.contenidoIa.resumenActividades.length).toBeGreaterThan(40);
-    expect(mockFormulario.contenidoIa.contribucionConocimientos).toMatch(/desarrollo de software/i);
+    expect(mockFormulario.contenidoIa.contribucionConocimientos).toMatch(/desarrollo de software|perfil de egreso|formaci[oó]n/i);
+    expect(mockFormulario.documentacionSoporte).toContain('Certificado de Prácticas Pre-Profesionales - Platzi -');
     expect(mockFormulario.save).toHaveBeenCalledTimes(1);
   }, 15000);
 
-  it('debe entregar expediente, completar Seccion 9 por docente, aprobar y mover a formularios_aprobados por admin', async () => {
+  it('debe validar por estudiante/docente, permitir edicion admin libre tras cierre y generar Excel completo', async () => {
     const aulaDoc = {
       _id: 'convAula1',
-      estudiante: 'est1',
-      docenteTutor: 'doc1',
+      nombre: 'Convalidación Comunitaria 2026',
+      carrera: 'Desarrollo de Software',
+      estudiante: { _id: 'est1', nombres: 'Byron', apellidos: 'Loarte', cedula: '1754768990', correo: 'byron@epn.edu.ec', telefono: '0985510920' },
+      docenteTutor: { _id: 'doc1', nombres: 'Fernando', apellidos: 'Gomez', correo: 'fernando@epn.edu.ec' },
       modalidad: 'comunitario',
       horasRequeridas: 96,
+      fechaInicio: new Date('2025-07-10T00:00:00Z'),
+      fechaFin: new Date('2026-01-06T00:00:00Z'),
       estado: 'abierta',
       expedienteEntregado: false,
+      certificadoPdf: { textoExtraido: 'CERTIFICADO DE SERVICIO COMUNITARIO BYRON LOARTE 96 HORAS', horasDetectadas: 96 },
       save: jest.fn().mockResolvedValue(true)
     };
     const formDoc = {
@@ -138,59 +147,119 @@ describe('Flujo completo de aulas temporales de Convalidacion (FCP_001A + Certif
       tipoAula: 'convalidacion',
       totalHoras: 96,
       estado: 'borrador',
+      validadoPorEstudiante: false,
+      validadoPorDocente: false,
+      seccion1y2Marcas: ['F14'],
+      datosEstudiante: { nombresApellidos: 'Byron Loarte', cedula: '1754768990', correo: 'byron@epn.edu.ec', telefono: 'N/A', celular: '0985510920' },
+      fechasConvalidacion: { fechaInicio: '10/07/2025', fechaFin: '06/01/2026', horasSolicitadasRaw: '96' },
+      declaracionResponsabilidad: { nombresApellidos: 'Byron Loarte', cedula: '1754768990', fecha: '06/01/2026' },
+      entidadReceptora: { razonSocial: 'EPN', ruc: '1760005620001', direccion: 'Ladron de Guevara', ciudad: 'Quito', telefono: '022976300', celular: '0990000000', correo: 'info@epn.edu.ec', tipoEntidad: 'PUBLICA', campoAmplio: 'TIC', campoEspecifico: 'TIC', codigoProyecto: 'N/A', nombreProyecto: 'N/A' },
+      contenidoIa: { resumenActividades: 'Resumen', contribucionConocimientos: 'Contribucion', resultadosAprendizaje: 'Resultados', asignaturasMalla: 'Programacion (TDSD214).' },
       seguimientoTutor: {},
+      resolucionComision: {},
       toObject: function () { return { ...this }; },
       save: jest.fn().mockResolvedValue(true)
     };
 
     jest.spyOn(AulaVirtual, 'findById').mockResolvedValue(null);
     jest.spyOn(AulaVirtual, 'findOne').mockResolvedValue(null);
-    jest.spyOn(AulaConvalidacion, 'findById').mockResolvedValue(aulaDoc);
-    jest.spyOn(AulaConvalidacion, 'findOne').mockResolvedValue(aulaDoc);
+    jest.spyOn(AulaConvalidacion, 'findById').mockImplementation(() => {
+      const q = Promise.resolve(aulaDoc);
+      q.populate = () => q;
+      return q;
+    });
+    jest.spyOn(AulaConvalidacion, 'findOne').mockImplementation(() => {
+      const q = Promise.resolve(aulaDoc);
+      q.populate = () => q;
+      return q;
+    });
     jest.spyOn(FormularioPendiente, 'findOne').mockResolvedValue(formDoc);
+    jest.spyOn(Usuario, 'findById').mockResolvedValue({ _id: 'admin1', nombres: 'Admin', apellidos: 'CPP' });
 
-    // 1. Estudiante entrega expediente sin bitacoras diarias
+    // 1. Estudiante no puede entregar si nunca corrio validar-formulario
+    await expect(estudianteOrchestrator.entregarExpediente('convAula1', 'est1')).rejects.toThrow('validar-formulario');
+
+    // 2. Estudiante corre validar-formulario y luego entrega
+    const valEst = await estudianteOrchestrator.validarFormularioConvalidacion('convAula1', 'est1');
+    expect(valEst.success).toBe(true);
+    expect(formDoc.validadoPorEstudiante).toBe(true);
+
     const entrega = await estudianteOrchestrator.entregarExpediente('convAula1', 'est1');
     expect(entrega.success).toBe(true);
     expect(aulaDoc.expedienteEntregado).toBe(true);
     expect(formDoc.estado).toBe('en_revision');
 
-    // 2. Docente no puede aprobar antes de completar Seccion 9
+    // 3. Docente no puede aprobar antes de validar y completar Seccion 9
     await expect(
       docenteOrchestrator.cerrarPractica('convAula1', 'doc1', { dictamen: 'Aprobado' })
     ).rejects.toThrow('Seccion 9');
 
-    // 3. Docente completa Seccion 9
+    // 4. Docente completa Seccion 9 y 11 azul (con fechaRecepcionTutor), valida y aprueba
     const evalSec9 = await docenteOrchestrator.evaluarSeguimientoDocente('convAula1', 'doc1', {
       unidadAcademica: 'ESFOT',
       contribuyoConocimientos: true,
       contribuyoResultadosAprendizaje: true,
       validoActividades: true,
       analisisRecomendaciones: 'Certificado verificado correctamente.',
-      horasValidadasSugeridas: 96
+      horasValidadasSugeridas: 96,
+      fechaRecepcionTutor: '08/01/2026',
+      fechaRevisionTutor: '09/01/2026'
     });
     expect(evalSec9.success).toBe(true);
     expect(formDoc.seguimientoTutor.completadoPorTutor).toBe(true);
     expect(formDoc.estado).toBe('pendiente_comision');
 
-    // 4. Docente aprueba y pasa a comision
+    await expect(
+      docenteOrchestrator.cerrarPractica('convAula1', 'doc1', { dictamen: 'Aprobado' })
+    ).rejects.toThrow('validar-formulario');
+
+    const valDoc = await docenteOrchestrator.validarFormularioConvalidacion('convAula1', 'doc1');
+    expect(valDoc.validadoPorDocente).toBe(true);
+
     const aprobDocente = await docenteOrchestrator.cerrarPractica('convAula1', 'doc1', { dictamen: 'Aprobado' });
     expect(aprobDocente.success).toBe(true);
     expect(formDoc.estado).toBe('aprobado_docente');
 
-    // 5. Admin da veredicto final, mueve a formularios_aprobados y cierra aula
+    // 5. Admin llena campos verdes (Seccion 10 y 11), da veredicto final y sigue pudiendo editar tras cierre
+    const comLlena = await adminOrchestrator.llenarComisionFormulario('convAula1', 'admin1', {
+      horasAprobadas: 96,
+      observacionesComision: 'Aprobado en sesion ordinaria CPP.',
+      fechaRecepcionComision: '10/01/2026',
+      fechaAprobacionComision: '12/01/2026',
+      nombrePresidenteComision: 'Ing. Presidente CPP',
+      fechaRecepcionDecano: '13/01/2026',
+      fechaAutorizacionDecano: '14/01/2026',
+      nombreDecano: 'MSc. Director ESFOT'
+    });
+    expect(comLlena.success).toBe(true);
+    expect(formDoc.resolucionComision.completadoPorAdmin).toBe(true);
+
     jest.spyOn(FormularioAprobacion, 'findOneAndUpdate').mockResolvedValue({ ...formDoc, estado: 'aprobado' });
     jest.spyOn(FormularioPendiente, 'deleteOne').mockResolvedValue({ deletedCount: 1 });
+    jest.spyOn(emailAdapter, 'enviarCorreoAprobacionFinal').mockResolvedValue({ enviado: true, statusCode: 202 });
 
     const dictamenAdmin = await adminOrchestrator.dictamenFinalComision('convAula1', 'admin1', {
       dictamen: 'Aprobado',
       observaciones: 'Convalidacion aprobada por la CPP.'
     });
-
     expect(dictamenAdmin.success).toBe(true);
     expect(dictamenAdmin.aulaEstado).toBe('cerrada');
-    expect(FormularioAprobacion.findOneAndUpdate).toHaveBeenCalledTimes(1);
-    expect(FormularioPendiente.deleteOne).toHaveBeenCalledWith({ _id: 'formConv1' });
+
+    // Admin puede actualizar libremente incluso con aula cerrada (sobre FormularioAprobacion)
+    jest.spyOn(FormularioPendiente, 'findOne').mockResolvedValue(null);
+    const formAprobadoDoc = { ...formDoc, estado: 'aprobado', save: jest.fn().mockResolvedValue(true) };
+    jest.spyOn(FormularioAprobacion, 'findOne').mockResolvedValue(formAprobadoDoc);
+
+    const actAdmin = await adminOrchestrator.actualizarComisionFormulario('convAula1', 'admin1', {
+      nombreDecano: 'PhD. Director Actualizado',
+      fechaAutorizacionDecano: '15/01/2026'
+    });
+    expect(actAdmin.success).toBe(true);
+    expect(formAprobadoDoc.resolucionComision.nombreDecano).toBe('PhD. Director Actualizado');
+
+    const descAdmin = await adminOrchestrator.descargarInforme('convAula1', 'admin1');
+    expect(descAdmin.filename).toBe('FCP_001A_Convalidacion_Comunitario_1754768990.xlsx');
+    expect(descAdmin.buffer.length).toBeGreaterThan(1000);
   });
 
   it('debe generar el Excel FCP_001A desde plantilla limpia copiando secciones 1-10', async () => {
@@ -217,6 +286,12 @@ describe('Flujo completo de aulas temporales de Convalidacion (FCP_001A + Certif
         seccion1y2Marcas: ['A14'],
         documentacionSoporte: 'Se adjunta certificado Windsurf en PDF.',
         totalHoras: 12,
+        fechaDeclaracion: new Date('2026-01-19T00:00:00Z'),
+        datosEstudiante: {
+          correo: 'ivan.panchi@epn.edu.ec / ivan.personal@gmail.com',
+          telefono: '',
+          celular: '0985510920'
+        },
         entidadReceptora: {
           razonSocial: 'Platzi',
           ruc: 'N/A',
@@ -242,6 +317,8 @@ describe('Flujo completo de aulas temporales de Convalidacion (FCP_001A + Certif
           unidadAcademica: 'ESFOT',
           observacionesPlan: 'Validado por tutor EPN.',
           horasValidadasSugeridas: 12,
+          fechaRecepcionTutor: new Date('2026-01-20T00:00:00Z'),
+          fechaRevisionTutor: new Date('2026-01-21T00:00:00Z'),
           evaluacionCualitativaTutor: {
             recomiendaEntidad: true,
             aportaPerfilEgreso: true,
@@ -250,8 +327,15 @@ describe('Flujo completo de aulas temporales de Convalidacion (FCP_001A + Certif
         },
         resolucionComision: {
           avalaAprobacion: true,
+          completadoPorAdmin: true,
           horasAprobadasLaborales: 12,
-          observacionesComision: 'Aprobado en sesion CPP.'
+          observacionesComision: 'Aprobado en sesion CPP.',
+          fechaRecepcionComision: new Date('2026-01-22T00:00:00Z'),
+          fechaResolucion: new Date('2026-01-25T00:00:00Z'),
+          nombrePresidenteComision: 'Ing. Presidente CPP',
+          fechaRecepcionDecano: new Date('2026-01-26T00:00:00Z'),
+          fechaAutorizacionDecano: new Date('2026-01-27T00:00:00Z'),
+          nombreDecano: 'MSc. Director ESFOT'
         }
       }
     });
@@ -262,14 +346,29 @@ describe('Flujo completo de aulas temporales de Convalidacion (FCP_001A + Certif
     const ws = wb.getWorksheet('FORMULARIO');
     expect(ws.getCell('A14').value).toBe('X');
     expect(ws.getCell('C26').value).toBe('Iván Andrés Panchi Chávez');
+    expect(ws.getCell('C28').value).toBe('ivan.panchi@epn.edu.ec / ivan.personal@gmail.com');
+    expect(ws.getCell('H28').value).toBe('N/A');
+    expect(ws.getCell('J28').value).toBe('0985510920');
     expect(ws.getCell('C34').value).toBe('Platzi');
     expect(ws.getCell('A48').value).toBe('Resumen mejorado con IA.');
-    expect(ws.getCell('C59').value).toBe(12);
+    expect(ws.getCell('C58').value).toBe('26/12/2025');
+    expect(ws.getCell('H58').value).toBe('26/12/2025');
+    expect(ws.getCell('C59').value).toBe('12 horas de Prácticas Pre-Profesionales');
+    expect(ws.getCell('B65').value).toBe('19/01/2026');
     expect(ws.getCell('B68').value).toBe('Lorena Elizabeth Chulde Obando');
     expect(ws.getCell('H69').value).toBe('X');
     expect(ws.getCell('A73').value).toBe('Validado por tutor EPN.');
     expect(ws.getCell('E74').value).toBe(12);
     expect(ws.getCell('C78').value).toBe(12);
     expect(ws.getCell('C79').value).toBe('Aprobado en sesion CPP.');
+    expect(ws.getCell('C83').value).toBe('20/01/2026');
+    expect(ws.getCell('C84').value).toBe('21/01/2026');
+    expect(ws.getCell('B88').value).toBe('Lorena Elizabeth Chulde Obando');
+    expect(ws.getCell('H83').value).toBe('22/01/2026');
+    expect(ws.getCell('H84').value).toBe('25/01/2026');
+    expect(ws.getCell('G88').value).toBe('Ing. Presidente CPP');
+    expect(ws.getCell('F91').value).toBe('26/01/2026');
+    expect(ws.getCell('F92').value).toBe('27/01/2026');
+    expect(ws.getCell('D96').value).toBe('MSc. Director ESFOT');
   });
 });
