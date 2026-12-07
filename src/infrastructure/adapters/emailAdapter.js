@@ -250,7 +250,129 @@ export const emailAdapter = {
                       ${filaObservaciones}
                     </table>
                     <p style="margin: 0; font-size: 13px; line-height: 1.5; color: #6b7280;">
-                      El aula virtual ha sido cerrada formalmente y el expediente quedó registrado como aprobado en el sistema.
+                      El aula virtual ha sido cerrada formalmente, el formulario quedó aprobado y ya está listo para su descarga y firma por parte del estudiante y del docente tutor.
+                    </p>
+                  </td>
+                </tr>
+                <tr>
+                  <td style="background-color: #f9fafb; padding: 18px 32px; text-align: center; border-top: 1px solid #e5e7eb;">
+                    <p style="margin: 0; font-size: 12px; color: #6b7280;">
+                      Escuela de Formación de Tecnólogos (ESFOT) - EPN
+                    </p>
+                    <p style="margin: 4px 0 0 0; font-size: 11px; color: #9ca3af;">
+                      Mensaje automático del sistema. Por favor, no respondas a este correo.
+                    </p>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+      </body>
+      </html>
+    `;
+
+    return await enviarCorreoSendGrid({ destinatario, asunto, textoPlano, html: contenido });
+  },
+
+  async enviarCorreoCreacionAula({
+    destinatario,
+    nombreDestinatario = 'Estimado/a',
+    nombreEstudiante,
+    nombreDocente,
+    tipoFormulario,
+    modalidad,
+    carrera,
+    nombreAula,
+    periodo
+  }) {
+    const etiquetaModalidad =
+      modalidad === 'comunitario' ? 'Servicio Comunitario' : 'Prácticas Laborales';
+    const asunto = `Asignación de ${tipoFormulario} - Sistema de Prácticas ESFOT`;
+
+    const textoPlano = [
+      'Escuela Politécnica Nacional - ESFOT',
+      'Sistema de Prácticas Preprofesionales',
+      '',
+      `Estimado/a ${nombreDestinatario},`,
+      `Le informamos que al estudiante ${nombreEstudiante} se le ha asignado el docente tutor ${nombreDocente} para el proceso de ${tipoFormulario} (${etiquetaModalidad}).`,
+      `Carrera: ${carrera || 'Desarrollo de Software'}`,
+      periodo ? `Periodo: ${periodo}` : '',
+      nombreAula ? `Aula: ${nombreAula}` : '',
+      '',
+      'Ya pueden ingresar al sistema para continuar con las actividades correspondientes.'
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    const contenido = `
+      <!DOCTYPE html>
+      <html lang="es">
+      <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+      </head>
+      <body style="margin: 0; padding: 0; background-color: #f4f6f9; font-family: 'Segoe UI', Arial, Helvetica, sans-serif; color: #1f2937;">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color: #f4f6f9; padding: 32px 16px;">
+          <tr>
+            <td align="center">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width: 600px; background-color: #ffffff; border: 1px solid #e5e7eb; border-radius: 10px; overflow: hidden;">
+                <tr>
+                  <td style="background-color: #003366; padding: 24px 32px; text-align: center; border-bottom: 4px solid #b91c1c;">
+                    <p style="margin: 0; font-size: 12px; letter-spacing: 1.5px; text-transform: uppercase; color: #cbd5e1; font-weight: 600;">
+                      Escuela Politécnica Nacional
+                    </p>
+                    <h1 style="margin: 6px 0 0 0; font-size: 20px; line-height: 1.3; color: #ffffff; font-weight: 700;">
+                      ESFOT - Sistema de Prácticas Preprofesionales
+                    </h1>
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding: 32px;">
+                    <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin-bottom: 18px;">
+                      <tr>
+                        <td style="background-color: #dbeafe; border: 1px solid #93c5fd; color: #1e40af; font-size: 12px; font-weight: 700; letter-spacing: 0.6px; padding: 6px 14px; border-radius: 999px; text-transform: uppercase;">
+                          Proceso Habilitado
+                        </td>
+                      </tr>
+                    </table>
+                    <h2 style="margin: 0 0 14px 0; font-size: 20px; color: #003366; font-weight: 700;">
+                      Asignación de seguimiento académico
+                    </h2>
+                    <p style="margin: 0 0 14px 0; font-size: 15px; line-height: 1.6; color: #374151;">
+                      Estimado/a <strong>${nombreDestinatario}</strong>,
+                    </p>
+                    <p style="margin: 0 0 22px 0; font-size: 15px; line-height: 1.6; color: #374151;">
+                      Le informamos que al estudiante <strong>${nombreEstudiante}</strong> se le ha asignado al docente tutor <strong>${nombreDocente}</strong> para el trámite de <strong>${tipoFormulario}</strong> (${etiquetaModalidad}). El registro ya se encuentra habilitado en el sistema para continuar con las actividades correspondientes.
+                    </p>
+                    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color: #f9fafb; border: 1px solid #e5e7eb; border-radius: 8px; overflow: hidden; margin-bottom: 22px;">
+                      <tr>
+                        <td style="padding: 10px 14px; font-size: 13px; color: #6b7280; width: 38%;"><strong>Proceso / Formulario:</strong></td>
+                        <td style="padding: 10px 14px; font-size: 13px; color: #1f2937; font-weight: 600;">${tipoFormulario}</td>
+                      </tr>
+                      <tr>
+                        <td style="padding: 10px 14px; font-size: 13px; color: #6b7280; border-top: 1px solid #e5e7eb;"><strong>Modalidad:</strong></td>
+                        <td style="padding: 10px 14px; font-size: 13px; color: #1f2937; border-top: 1px solid #e5e7eb;">${etiquetaModalidad}</td>
+                      </tr>
+                      <tr>
+                        <td style="padding: 10px 14px; font-size: 13px; color: #6b7280; border-top: 1px solid #e5e7eb;"><strong>Estudiante:</strong></td>
+                        <td style="padding: 10px 14px; font-size: 13px; color: #1f2937; border-top: 1px solid #e5e7eb;">${nombreEstudiante}</td>
+                      </tr>
+                      <tr>
+                        <td style="padding: 10px 14px; font-size: 13px; color: #6b7280; border-top: 1px solid #e5e7eb;"><strong>Docente Tutor:</strong></td>
+                        <td style="padding: 10px 14px; font-size: 13px; color: #1f2937; border-top: 1px solid #e5e7eb;">${nombreDocente}</td>
+                      </tr>
+                      <tr>
+                        <td style="padding: 10px 14px; font-size: 13px; color: #6b7280; border-top: 1px solid #e5e7eb;"><strong>Carrera:</strong></td>
+                        <td style="padding: 10px 14px; font-size: 13px; color: #1f2937; border-top: 1px solid #e5e7eb;">${carrera || 'Desarrollo de Software'}</td>
+                      </tr>
+                      <tr>
+                        <td style="padding: 10px 14px; font-size: 13px; color: #6b7280; border-top: 1px solid #e5e7eb;"><strong>Aula / Periodo:</strong></td>
+                        <td style="padding: 10px 14px; font-size: 13px; color: #1f2937; border-top: 1px solid #e5e7eb;">${nombreAula || 'Aula Virtual'}${periodo ? ` (${periodo})` : ''}</td>
+                      </tr>
+                    </table>
+                    <p style="margin: 0; font-size: 13px; line-height: 1.5; color: #6b7280;">
+                      Ya pueden ingresar a la plataforma para realizar las revisiones, validaciones y registros correspondientes.
                     </p>
                   </td>
                 </tr>

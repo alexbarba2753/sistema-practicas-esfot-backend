@@ -3,6 +3,7 @@ import { AulaConvalidacion } from '../../infrastructure/database/models/AulaConv
 import { Usuario } from '../../infrastructure/database/models/Usuario.js';
 import { FormularioPendiente } from '../../infrastructure/database/models/FormularioPendiente.js';
 import { documentParserService } from './documentParserService.js';
+import { emailAdapter } from '../../infrastructure/adapters/emailAdapter.js';
 import { MODALIDADES, ROLES, ESTADOS_AULA, HORAS_REGLAMENTARIAS } from '../../domain/constants/practicasConstants.js';
 import { errorHttp } from '../../domain/utils/errorHttp.js';
 import {
@@ -10,6 +11,44 @@ import {
   validarLongitudTexto,
   validarNumeroEnRango
 } from '../../domain/utils/validadoresEntrada.js';
+
+async function notificarCreacionAula({ aula, alumno, tutor, esConvalidacion }) {
+  const tipoFormulario = esConvalidacion
+    ? 'Convalidación (FCP-001A)'
+    : aula.modalidad === MODALIDADES.COMUNITARIO
+      ? 'Servicio Comunitario (FCP-001A)'
+      : 'Prácticas Preprofesionales Laborales (F-AA-119)';
+
+  const nombreEstudiante =
+    [alumno?.nombres, alumno?.apellidos].filter(Boolean).join(' ') || 'Estudiante';
+  const nombreDocente =
+    [tutor?.nombres, tutor?.apellidos].filter(Boolean).join(' ') || 'Docente Tutor';
+
+  const destinatarios = [];
+  if (alumno?.correo) {
+    destinatarios.push({ correo: alumno.correo.trim(), nombre: nombreEstudiante });
+  }
+  if (
+    tutor?.correo &&
+    tutor.correo.trim().toLowerCase() !== alumno?.correo?.trim().toLowerCase()
+  ) {
+    destinatarios.push({ correo: tutor.correo.trim(), nombre: nombreDocente });
+  }
+
+  for (const dest of destinatarios) {
+    await emailAdapter.enviarCorreoCreacionAula({
+      destinatario: dest.correo,
+      nombreDestinatario: dest.nombre,
+      nombreEstudiante,
+      nombreDocente,
+      tipoFormulario,
+      modalidad: aula.modalidad,
+      carrera: aula.carrera,
+      nombreAula: aula.nombre,
+      periodo: aula.periodo
+    });
+  }
+}
 
 export async function buscarAulaPorIdCualquierTipo(aulaId, { populate = false } = {}) {
   let queryLab = AulaVirtual.findById(aulaId);
@@ -227,10 +266,12 @@ export const aulaService = {
       { upsert: true, new: true }
     );
 
+    await notificarCreacionAula({ aula: nuevaAula, alumno, tutor, esConvalidacion: false });
+
     return await this.obtenerAulaPorId(nuevaAula._id);
   },
 
-  // Crea un aula temporal de convalidacion validando FCP-001A (Excel) + Certificado (PDF)
+  // Crea un aula temporal de convalidacion verificando unicamente los campos amarillos del FCP-001A + PDF
   async crearAulaConvalidacion(datos, archivos = null) {
     const {
       nombre,
@@ -244,6 +285,9 @@ export const aulaService = {
     if (!nombre || !periodo || !modalidad || !docenteTutor || !estudiante) {
       throw errorHttp('Nombre, periodo, modalidad, docente tutor y estudiante son obligatorios', 400);
     }
+
+    validarLongitudTexto(nombre, { campo: 'nombre', min: 3, max: 120 });
+    validarLongitudTexto(periodo, { campo: 'periodo', min: 4, max: 30 });
 
     if (!Object.values(MODALIDADES).includes(modalidad)) {
       throw errorHttp(`Modalidad no valida. Permitidas: ${Object.values(MODALIDADES).join(', ')}`, 400);
@@ -268,26 +312,36 @@ export const aulaService = {
     const resumenExtraidoExcel = [
       `Estudiante: ${datosExcel.estudianteNombre} (${datosExcel.cedula})`,
       `Institucion: ${datosExcel.razonSocial}`,
-      `Horas solicitadas: ${datosExcel.horasSolicitadas}`,
+      `Horas solicitadas: ${datosExcel.horasSolicitadasRaw || datosExcel.horasSolicitadas}`,
       `Resumen: ${datosExcel.resumenActividades}`
     ].join('\n');
+
+    const carreraFinal =
+      datosExcel.carrera ||
+      (carrera && String(carrera).trim() ? String(carrera).trim() : 'Desarrollo de Software');
+    const horasBase =
+      datosExcel.horasSolicitadas > 0
+        ? datosExcel.horasSolicitadas
+        : modalidad === MODALIDADES.LABORAL
+          ? HORAS_REGLAMENTARIAS.LABORAL
+          : HORAS_REGLAMENTARIAS.COMUNITARIO;
 
     const nuevaAula = new AulaConvalidacion({
       nombre: nombre.trim(),
       periodo: periodo.trim(),
       modalidad,
-      carrera: carrera && String(carrera).trim() ? String(carrera).trim() : 'Desarrollo de Software',
+      carrera: carreraFinal,
       docenteTutor: tutor._id,
       estudiante: alumno._id,
-      horasRequeridas: datosExcel.horasSolicitadas,
-      fechaInicio: datosExcel.fechaInicio,
-      fechaFin: datosExcel.fechaFin,
+      horasRequeridas: horasBase,
+      fechaInicio: datosExcel.fechaInicio || null,
+      fechaFin: datosExcel.fechaFin || null,
       estado: ESTADOS_AULA.ABIERTA,
       documentoInicial: {
         tipo: 'formulario_fcp_001a',
         nombreArchivo: excelFile.originalname || 'fcp_001a.xlsx',
         textoExtraido: resumenExtraidoExcel.slice(0, 4000),
-        horasExtraidas: datosExcel.horasSolicitadas
+        horasExtraidas: datosExcel.horasSolicitadas || null
       },
       certificadoPdf: {
         nombreArchivo: certificadoFile.originalname || 'certificado.pdf',
@@ -321,10 +375,31 @@ export const aulaService = {
           estudiante: alumno._id,
           modalidad,
           tipoAula: 'convalidacion',
-          totalHoras: datosExcel.horasSolicitadas,
+          carrera: carreraFinal,
+          totalHoras: datosExcel.horasSolicitadas > 0 ? datosExcel.horasSolicitadas : 0,
+          horasCertificado: certificadoAnalisis.horasMaximas || undefined,
           documentacionSoporte: datosExcel.documentacionSoporte,
           seccion1y2Marcas: datosExcel.seccion1y2Marcas,
-          fechaDeclaracion: datosExcel.fechaDeclaracion,
+          fechaDeclaracion: datosExcel.fechaDeclaracion || undefined,
+          validadoPorEstudiante: false,
+          validadoPorDocente: false,
+          datosEstudiante: {
+            nombresApellidos: datosExcel.estudianteNombre,
+            cedula: datosExcel.cedulaRaw || datosExcel.cedula,
+            correo: datosExcel.correo,
+            telefono: datosExcel.telefonoEstudiante,
+            celular: datosExcel.celularEstudiante
+          },
+          fechasConvalidacion: {
+            fechaInicio: datosExcel.fechaInicioTexto,
+            fechaFin: datosExcel.fechaFinTexto,
+            horasSolicitadasRaw: datosExcel.horasSolicitadasRaw
+          },
+          declaracionResponsabilidad: {
+            nombresApellidos: datosExcel.nombreResponsabilidad,
+            cedula: datosExcel.cedulaResponsabilidadRaw || datosExcel.cedulaResponsabilidad,
+            fecha: datosExcel.fechaDeclaracionTexto
+          },
           entidadReceptora: {
             razonSocial: datosExcel.razonSocial,
             ruc: datosExcel.ruc,
@@ -349,6 +424,8 @@ export const aulaService = {
       },
       { upsert: true, new: true }
     );
+
+    await notificarCreacionAula({ aula: nuevaAula, alumno, tutor, esConvalidacion: true });
 
     return await this.obtenerAulaPorId(nuevaAula._id);
   },

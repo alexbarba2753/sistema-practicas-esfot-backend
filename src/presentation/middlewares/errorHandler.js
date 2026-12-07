@@ -21,6 +21,7 @@ export const errorHandler = (err, req, res, next) => {
   res.status(statusCode).json({
     success: false,
     message: err.message || 'Error interno del servidor',
+    ...(err.detalles && { detalles: err.detalles }),
     ...(process.env.NODE_ENV === 'development' && { stack: err.stack })
   });
 };

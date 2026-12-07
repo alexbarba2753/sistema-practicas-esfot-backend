@@ -3,6 +3,15 @@ import { createRequire } from 'module';
 import ExcelJS from 'exceljs';
 import { createWorker } from 'tesseract.js';
 import { errorHttp } from '../../domain/utils/errorHttp.js';
+import {
+  CELDAS_SECCION1Y2_COMUNITARIO,
+  CELDAS_SECCION1Y2_LABORAL,
+  extraerNumeroHorasTexto,
+  formatearFechaDDMMAAAA,
+  normalizarCedula,
+  normalizarSinTildes,
+  validarCamposAmarillosLlenos
+} from '../../domain/utils/validarConvalidacionFcp001a.js';
 
 const require = createRequire(import.meta.url);
 const pdfParseModule = require('pdf-parse');
@@ -42,18 +51,6 @@ const PLACEHOLDERS_PLANTILLA = [
   '1 de abril hasta el 31 de mayo de 2024'
 ];
 
-function normalizarSinTildes(texto = '') {
-  return String(texto)
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .trim();
-}
-
-function normalizarCedula(cedula = '') {
-  return String(cedula).replace(/[-\s]/g, '').trim();
-}
-
 function normalizarEmpresa(nombre = '') {
   return normalizarSinTildes(nombre)
     .replace(/[.,;:'"()]/g, ' ')
@@ -74,7 +71,12 @@ function obtenerTextoCelda(worksheet, ref) {
     if (val.result !== undefined && val.result !== null) {
       return val.result instanceof Date ? val.result.toISOString() : String(val.result).trim();
     }
-    if (val.text) return String(val.text).trim();
+    if (val.text) {
+      if (typeof val.text === 'object' && Array.isArray(val.text.richText)) {
+        return val.text.richText.map((r) => r.text || '').join('').trim();
+      }
+      return String(val.text).trim();
+    }
   }
   return String(cell.text ?? val).trim();
 }
@@ -95,26 +97,6 @@ function parsearFechaCelda(worksheet, ref) {
   if (parsed) return parsed;
   const fallback = new Date(texto);
   return isNaN(fallback.getTime()) ? null : fallback;
-}
-
-function extraerNumeroHorasTexto(texto = '') {
-  const limpio = String(texto).replace(',', '.');
-  const match = limpio.match(/(\d+(?:\.\d+)?)/);
-  return match ? Number(match[1]) : 0;
-}
-
-function coincidenNombresPorTokens(nombreA = '', nombreB = '') {
-  const tokensA = normalizarSinTildes(nombreA)
-    .replace(/[^a-z0-9\s]/g, ' ')
-    .split(/\s+/)
-    .filter((t) => t.length >= 3);
-  const textoBNorm = normalizarSinTildes(nombreB).replace(/[^a-z0-9\s]/g, ' ');
-  if (tokensA.length === 0 || !textoBNorm.trim()) return false;
-  let coincidencias = 0;
-  for (const token of tokensA) {
-    if (textoBNorm.includes(token)) coincidencias++;
-  }
-  return coincidencias >= Math.min(2, tokensA.length);
 }
 
 async function aplicarOcrPdf(parser, maxPaginas = 4) {
@@ -594,8 +576,8 @@ export const documentParserService = {
     };
   },
 
-  // Valida y extrae datos del formulario Excel FCP_001A para convalidacion
-  async validarYProcesarExcelFcp001a(buffer, modalidad = null, estudianteDb = null) {
+  // Extrae datos del formulario Excel FCP_001A verificando unicamentente que los campos amarillos esten llenos
+  async validarYProcesarExcelFcp001a(buffer) {
     const workbook = new ExcelJS.Workbook();
     try {
       await workbook.xlsx.load(buffer);
@@ -615,41 +597,25 @@ export const documentParserService = {
       throw errorHttp('El archivo Excel subido no corresponde al formato oficial FCP_001A', 400);
     }
 
-    // Secciones 1 y 2: Casillas marcadas con X acorde a la modalidad
-    const celdasLaboral = ['A14', 'A15', 'A16', 'A17', 'A18', 'A19', 'A23'];
-    const celdasComunitario = ['F14', 'F15', 'F16', 'F17', 'F18', 'F19', 'F20'];
-    const marcasLaboral = celdasLaboral.filter((ref) => obtenerTextoCelda(worksheet, ref).length > 0);
-    const marcasComunitario = celdasComunitario.filter((ref) => obtenerTextoCelda(worksheet, ref).length > 0);
+    // Secciones 1 y 2: casillas marcadas (no bloquean creacion del aula)
+    const marcasLaboral = CELDAS_SECCION1Y2_LABORAL.filter((ref) => obtenerTextoCelda(worksheet, ref).length > 0);
+    const marcasComunitario = CELDAS_SECCION1Y2_COMUNITARIO.filter((ref) => obtenerTextoCelda(worksheet, ref).length > 0);
     const seccion1y2Marcas = [...marcasLaboral, ...marcasComunitario];
 
-    if (modalidad === 'laboral') {
-      if (marcasLaboral.length === 0) {
-        throw errorHttp('En el formulario FCP-001A debe marcar al menos una opcion de convalidacion laboral (Seccion 1 o 2)', 400);
-      }
-      if (marcasComunitario.length > 0) {
-        throw errorHttp('El formulario FCP-001A tiene marcada una opcion de servicio comunitario pero la modalidad del aula es laboral', 400);
-      }
-    } else if (modalidad === 'comunitario') {
-      if (marcasComunitario.length === 0) {
-        throw errorHttp('En el formulario FCP-001A debe marcar al menos una opcion de servicio comunitario (Seccion 1)', 400);
-      }
-      if (marcasLaboral.length > 0) {
-        throw errorHttp('El formulario FCP-001A tiene marcada una opcion laboral pero la modalidad del aula es comunitario', 400);
-      }
-    }
+    const carrera = obtenerTextoCelda(worksheet, 'C5');
 
     // Seccion 3: Datos del estudiante
     const estudianteNombre = obtenerTextoCelda(worksheet, 'C26');
-    const cedula = normalizarCedula(obtenerTextoCelda(worksheet, 'C27'));
+    const cedulaRaw = obtenerTextoCelda(worksheet, 'C27');
+    const cedula = normalizarCedula(cedulaRaw);
     const correo = obtenerTextoCelda(worksheet, 'C28');
     const telefonoEstudiante = obtenerTextoCelda(worksheet, 'H28');
     const celularEstudiante = obtenerTextoCelda(worksheet, 'J28');
 
-    // Seccion 4: Documentacion de soporte adjunta (si viene vacio conserva el texto base)
-    const textoSec4Raw = obtenerTextoCelda(worksheet, 'A31');
-    const documentacionSoporte = textoSec4Raw || 'Listar los documentos que se adjuntan';
+    // Seccion 4: Documentacion de soporte adjunta
+    const documentacionSoporte = obtenerTextoCelda(worksheet, 'A31');
 
-    // Seccion 5: Informacion de la institucion (campos con * son obligatorios, aceptando N/A)
+    // Seccion 5: Informacion de la institucion
     const razonSocial = obtenerTextoCelda(worksheet, 'C34');
     const ruc = obtenerTextoCelda(worksheet, 'C35');
     const direccion = obtenerTextoCelda(worksheet, 'C36');
@@ -672,93 +638,66 @@ export const documentParserService = {
     // Seccion 7: Informacion adicional
     const fechaInicio = parsearFechaCelda(worksheet, 'C58');
     const fechaFin = parsearFechaCelda(worksheet, 'H58');
+    const fechaInicioRaw = obtenerTextoCelda(worksheet, 'C58');
+    const fechaFinRaw = obtenerTextoCelda(worksheet, 'H58');
+    const fechaInicioTexto = fechaInicio ? formatearFechaDDMMAAAA(fechaInicio) : fechaInicioRaw;
+    const fechaFinTexto = fechaFin ? formatearFechaDDMMAAAA(fechaFin) : fechaFinRaw;
     const horasSolicitadasRaw = obtenerTextoCelda(worksheet, 'C59') || obtenerTextoCelda(worksheet, 'F74');
     const horasSolicitadas = extraerNumeroHorasTexto(horasSolicitadasRaw);
 
-    // Seccion 8: Responsabilidad y consentimiento (obligatoria, del estudiante)
+    // Seccion 8: Responsabilidad y consentimiento (H65 Firma es opcional)
     const nombreResponsabilidad = obtenerTextoCelda(worksheet, 'B63');
-    const cedulaResponsabilidad = normalizarCedula(obtenerTextoCelda(worksheet, 'I63'));
+    const cedulaResponsabilidadRaw = obtenerTextoCelda(worksheet, 'I63');
+    const cedulaResponsabilidad = normalizarCedula(cedulaResponsabilidadRaw);
     const fechaDeclaracion = parsearFechaCelda(worksheet, 'B65');
+    const fechaDeclaracionRaw = obtenerTextoCelda(worksheet, 'B65');
+    const fechaDeclaracionTexto = fechaDeclaracion ? formatearFechaDDMMAAAA(fechaDeclaracion) : fechaDeclaracionRaw;
 
-    const camposFaltantes = [];
-    if (!estudianteNombre) camposFaltantes.push('Nombres y Apellidos del estudiante (Seccion 3 - C26)');
-    if (!cedula) camposFaltantes.push('Cedula de Identidad (Seccion 3 - C27)');
-    if (!correo) camposFaltantes.push('Correo electronico del estudiante (Seccion 3 - C28)');
-    if (!razonSocial) camposFaltantes.push('Razon Social * (Seccion 5 - C34)');
-    if (!ruc) camposFaltantes.push('RUC * (Seccion 5 - C35)');
-    if (!direccion) camposFaltantes.push('Direccion * (Seccion 5 - C36)');
-    if (!telefonoInst) camposFaltantes.push('Telefono * de la institucion (Seccion 5 - H37)');
-    if (!celularInst) camposFaltantes.push('Celular * de la institucion (Seccion 5 - J37)');
-    if (!resumenActividades) camposFaltantes.push('Resumen de actividades realizadas (Seccion 6 - A48)');
-    if (!contribucionConocimientos) camposFaltantes.push('Contribucion al perfil de egreso (Seccion 6 - A50)');
-    if (!resultadosAprendizaje) camposFaltantes.push('Resultados de aprendizaje (Seccion 6 - A52)');
-    if (!asignaturasMalla) camposFaltantes.push('Asignaturas de la malla curricular (Seccion 6 - A54)');
-    if (!fechaInicio) camposFaltantes.push('Fecha inicio (Seccion 7 - C58)');
-    if (!fechaFin) camposFaltantes.push('Fecha fin (Seccion 7 - H58)');
-    if (!horasSolicitadas || horasSolicitadas <= 0) camposFaltantes.push('Horas solicitadas (Seccion 7 - C59)');
-    if (!nombreResponsabilidad || /colocar nombre/i.test(nombreResponsabilidad)) {
-      camposFaltantes.push('Nombre en declaracion de responsabilidad (Seccion 8 - B63)');
-    }
-    if (!cedulaResponsabilidad || /colocar/i.test(cedulaResponsabilidad)) {
-      camposFaltantes.push('Cedula en declaracion de responsabilidad (Seccion 8 - I63)');
-    }
-    if (!fechaDeclaracion) camposFaltantes.push('Fecha en declaracion de responsabilidad (Seccion 8 - B65)');
+    const validacionAmarillos = validarCamposAmarillosLlenos({
+      carrera,
+      estudianteNombre,
+      cedula: cedulaRaw,
+      correo,
+      telefonoEstudiante,
+      celularEstudiante,
+      documentacionSoporte,
+      razonSocial,
+      ruc,
+      direccion,
+      ciudad,
+      telefonoInst,
+      celularInst,
+      correoInst,
+      tipoInstitucion,
+      campoAmplio,
+      campoEspecifico,
+      codigoProyecto,
+      nombreProyecto,
+      resumenActividades,
+      contribucionConocimientos,
+      resultadosAprendizaje,
+      asignaturasMalla,
+      fechaInicioTexto,
+      fechaFinTexto,
+      horasSolicitadasRaw,
+      nombreResponsabilidad,
+      cedulaResponsabilidad: cedulaResponsabilidadRaw,
+      fechaDeclaracionTexto
+    });
 
-    if (camposFaltantes.length > 0) {
-      throw errorHttp(
-        `El formulario Excel FCP-001A tiene campos obligatorios incompletos: ${camposFaltantes.join(', ')}`,
-        400
-      );
-    }
-
-    if (fechaFin < fechaInicio) {
-      throw errorHttp('En la Seccion 7 del FCP-001A, la fecha fin no puede ser anterior a la fecha inicio', 400);
-    }
-
-    const topeHoras = modalidad === 'laboral' ? 240 : 96;
-    if (modalidad && horasSolicitadas > topeHoras) {
-      throw errorHttp(
-        `Las horas solicitadas (${horasSolicitadas}h) superan el maximo reglamentario de ${topeHoras}h para modalidad ${modalidad}`,
-        400
-      );
-    }
-
-    if (cedula !== cedulaResponsabilidad) {
-      throw errorHttp(
-        `La cedula de la Seccion 3 (${cedula}) no coincide con la de la Seccion 8 (${cedulaResponsabilidad})`,
-        400
-      );
-    }
-
-    if (!coincidenNombresPorTokens(estudianteNombre, nombreResponsabilidad)) {
-      throw errorHttp(
-        `El nombre de la Seccion 3 ("${estudianteNombre}") no coincide con el de la Seccion 8 ("${nombreResponsabilidad}")`,
-        400
-      );
-    }
-
-    if (estudianteDb) {
-      const cedulaDb = normalizarCedula(estudianteDb.cedula || '');
-      if (cedulaDb && cedula !== cedulaDb) {
-        throw errorHttp(
-          `La cedula del formulario FCP-001A (${cedula}) no coincide con la del estudiante seleccionado (${cedulaDb})`,
-          400
-        );
-      }
-      const nombreDb = `${estudianteDb.nombres || ''} ${estudianteDb.apellidos || ''}`.trim();
-      if (nombreDb && !coincidenNombresPorTokens(nombreDb, estudianteNombre)) {
-        throw errorHttp(
-          `El nombre del formulario FCP-001A ("${estudianteNombre}") no coincide con el del estudiante seleccionado ("${nombreDb}")`,
-          400
-        );
-      }
+    if (!validacionAmarillos.completo) {
+      const err = errorHttp(validacionAmarillos.mensajeFormateado, 400);
+      err.detalles = { faltantesPorSeccion: validacionAmarillos.faltantesPorSeccion };
+      throw err;
     }
 
     return {
       success: true,
+      carrera,
       seccion1y2Marcas,
       estudianteNombre,
-      cedula,
+      cedula: cedula || cedulaRaw,
+      cedulaRaw,
       correo,
       telefonoEstudiante,
       celularEstudiante,
@@ -781,8 +720,15 @@ export const documentParserService = {
       asignaturasMalla,
       fechaInicio,
       fechaFin,
+      fechaInicioTexto,
+      fechaFinTexto,
+      horasSolicitadasRaw,
       horasSolicitadas,
-      fechaDeclaracion
+      nombreResponsabilidad,
+      cedulaResponsabilidad: cedulaResponsabilidad || cedulaResponsabilidadRaw,
+      cedulaResponsabilidadRaw,
+      fechaDeclaracion,
+      fechaDeclaracionTexto
     };
   },
 
@@ -792,7 +738,7 @@ export const documentParserService = {
     const textoNorm = normalizarSinTildes(texto);
 
     const horasMatches = [];
-    const regexHoras = /(\d+(?:[.,]\d+)?)\s*(?:horas|hora|hrs|hr)\b/gi;
+    const regexHoras = /(\d+(?:[.,]\d+)?)(?:\s*(?:horas|hora|hours|hour|hrs|hr)|h)\b/gi;
     let m;
     while ((m = regexHoras.exec(texto)) !== null) {
       const n = Number(m[1].replace(',', '.'));
@@ -805,7 +751,7 @@ export const documentParserService = {
     const cedulaDetectada = cedulaMatch ? normalizarCedula(cedulaMatch[1]) : '';
 
     const esComunitarioExplicito = /(?:servicio\s+comunitario|actividades?\s+de\s+vinculaci[oó]n|vinculaci[oó]n\s+con\s+la\s+sociedad|juntas?\s+receptoras?\s+del\s+voto|voluntariado\s+comunitario|actividades?\s+solidarias)/i.test(textoNorm);
-    const esCursoPlataforma = /(?:udemy|platzi|coursera|edx|certificado\s+de\s+finalizacion|certificacion\s+de\s+aprobacion|curso\s+de|curso\s+para)/i.test(textoNorm);
+    const esCursoPlataforma = /(?:udemy|platzi|coursera|edx|freecodecamp|certificado\s+de\s+finalizacion|certificacion\s+de\s+aprobacion|developer\s+certification|certificate\s+of\s+completion|curso\s+de|curso\s+para)/i.test(textoNorm);
     const esLaboralExplicito = /(?:practicas?\s+(?:pre-?profesionales\s+)?laborales|experiencia\s+profesional)/i.test(textoNorm);
 
     return {
@@ -846,79 +792,16 @@ export const documentParserService = {
       throw errorHttp('El archivo de "certificado" debe estar unicamente en formato PDF (.pdf)', 400);
     }
 
-    // 1. Validar que el formulario FCP-001A tenga todas las secciones del estudiante completas
-    const datosExcel = await this.validarYProcesarExcelFcp001a(excelFile.buffer, modalidad, estudianteDb);
+    // 1. Verificar que los campos amarillos del FCP-001A esten llenos (sin bloquear por formato o cruces)
+    const datosExcel = await this.validarYProcesarExcelFcp001a(excelFile.buffer);
 
-    // 2. Extraer texto del certificado PDF (soporta PDF digital y PDF escaneado via OCR)
+    // 2. Extraer y analizar texto del certificado PDF sin bloquear la creacion del aula
     const textoCertificado = await this.extraerTexto(
       certificadoFile.buffer,
       certificadoFile.originalname,
       'application/pdf'
     );
     const cert = this.analizarCertificadoConvalidacion(textoCertificado);
-
-    if (cert.textoNorm.replace(/[^a-z0-9]/g, '').length < 20) {
-      throw errorHttp('No se pudo leer contenido legible del certificado PDF adjunto', 400);
-    }
-
-    // 3. Validar que el nombre del estudiante concuerde con el certificado
-    const nombreReferencia = estudianteDb
-      ? `${estudianteDb.nombres || ''} ${estudianteDb.apellidos || ''}`.trim()
-      : datosExcel.estudianteNombre;
-
-    const coincideNombreCert =
-      coincidenNombresPorTokens(nombreReferencia, textoCertificado) ||
-      coincidenNombresPorTokens(datosExcel.estudianteNombre, textoCertificado);
-
-    if (!coincideNombreCert) {
-      throw errorHttp(
-        `El nombre del estudiante ("${datosExcel.estudianteNombre}") no concuerda con el certificado PDF adjunto`,
-        400
-      );
-    }
-
-    // 4. Si el certificado incluye cedula explicita, validar que concuerde
-    if (cert.cedulaDetectada && cert.cedulaDetectada !== datosExcel.cedula) {
-      throw errorHttp(
-        `La cedula encontrada en el certificado (${cert.cedulaDetectada}) no coincide con la del estudiante (${datosExcel.cedula})`,
-        400
-      );
-    }
-
-    // 5. Validar consistencia de modalidad entre el aula y el certificado
-    if (modalidad === 'laboral' && cert.esComunitarioExplicito) {
-      throw errorHttp(
-        'Inconsistencia de modalidad: el aula es laboral pero el certificado corresponde a servicio comunitario o vinculacion',
-        400
-      );
-    }
-    if (modalidad === 'comunitario' && (cert.esLaboralExplicito || (cert.esCursoPlataforma && !cert.esComunitarioExplicito))) {
-      throw errorHttp(
-        'Inconsistencia de modalidad: el aula es comunitario pero el certificado corresponde a un curso profesional o practica laboral',
-        400
-      );
-    }
-
-    // 6. Validar que las horas del formulario FCP-001A concuerden con las del certificado
-    if (cert.horasDetectadas.length === 0) {
-      throw errorHttp(
-        'No se pudo identificar la cantidad de horas en el certificado PDF adjunto',
-        400
-      );
-    }
-
-    const topeModalidad = modalidad === 'laboral' ? 240 : 96;
-    const coincideHorasExacta = cert.horasDetectadas.some((h) => Math.abs(h - datosExcel.horasSolicitadas) < 0.05);
-    const superaCertificado = datosExcel.horasSolicitadas > (cert.horasMaximas || 0) + 0.05;
-    const casoTopePermitido =
-      datosExcel.horasSolicitadas === topeModalidad && (cert.horasMaximas || 0) >= topeModalidad;
-
-    if (superaCertificado || (!coincideHorasExacta && !casoTopePermitido)) {
-      throw errorHttp(
-        `Inconsistencia de horas: el FCP-001A solicita ${datosExcel.horasSolicitadas}h pero el certificado indica ${cert.horasMaximas}h`,
-        400
-      );
-    }
 
     return {
       datosExcel,
