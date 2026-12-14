@@ -244,6 +244,8 @@ export function crearDefinicionFormulario() {
       fechaAutorizacionDecano: { type: Date, default: null },
       fechaRegistroSaew: { type: Date, default: null },
       nombreDecano: { type: String, default: '' },
+      pdfEnviado: { type: Boolean, default: false },
+      fechaEnvioPdf: { type: Date, default: null },
       revisadoPorAdmin: { type: mongoose.Schema.Types.ObjectId, ref: 'Usuario', default: null }
     },
     totalHoras: {
@@ -254,7 +256,7 @@ export function crearDefinicionFormulario() {
     },
     fechaGeneracionIa: {
       type: Date,
-      default: Date.now
+      default: null
     },
     ultimaEdicionEstudiante: {
       type: Date,
