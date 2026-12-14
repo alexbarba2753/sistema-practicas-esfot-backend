@@ -14,14 +14,20 @@ export const docenteOrchestrator = {
     return await expedienteService.obtenerDetalleAulaDocente(aulaId, docenteId);
   },
 
-  // lista todas las bitacoras laborales que el estudiante ha registrado en el aula
   async listarActividadesLaborales(aulaId, filtros) {
     return await actividadService.listarActividadesLaborales(aulaId, filtros);
   },
 
-  // el tutor califica la actividad laboral como aprobada o rechazada y deja su observacion
+  async listarActividadesPendientes(aulaId, docenteId) {
+    return await actividadService.listarActividadesPendientesDocente(aulaId, docenteId);
+  },
+
   async evaluarActividadLaboral(actividadId, docenteId, datos) {
     return await actividadService.evaluarActividadLaboral(actividadId, docenteId, datos);
+  },
+
+  async evaluarActividadesPendientes(aulaId, docenteId, datos) {
+    return await actividadService.evaluarActividadesPendientesDocente(aulaId, docenteId, datos);
   },
 
   // revisa el borrador del formulario del estudiante antes del dictamen final

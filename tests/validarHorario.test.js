@@ -56,4 +56,12 @@ describe('Validacion y calculo de horario semanal (validarHorario)', () => {
 
     expect(() => validarYCalcularHorarioSemanal(datosExceso, aula80h)).toThrow('excede el maximo reglamentario de 8 horas');
   });
+
+  it('debe rechazar horarios que no esten en bloques de 10 minutos', () => {
+    const datosMinutosInvalidos = {
+      lunes: [{ horaInicio: '07:53', horaFin: '12:00' }]
+    };
+
+    expect(() => validarYCalcularHorarioSemanal(datosMinutosInvalidos, aula80h)).toThrow('bloques de 10 minutos');
+  });
 });

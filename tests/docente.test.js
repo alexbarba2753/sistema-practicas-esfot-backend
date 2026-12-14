@@ -3,6 +3,7 @@ import { docenteOrchestrator } from '../src/application/orchestrators/docenteOrc
 import { expedienteService } from '../src/application/services/expedienteService.js';
 import { actividadService } from '../src/application/services/actividadService.js';
 import { AulaVirtual } from '../src/infrastructure/database/models/AulaVirtual.js';
+import { ActividadLaboral } from '../src/infrastructure/database/models/ActividadLaboral.js';
 import { FormularioPendiente } from '../src/infrastructure/database/models/FormularioPendiente.js';
 
 describe('Pruebas del modulo Docente Tutor (docenteOrchestrator)', () => {
@@ -76,6 +77,136 @@ describe('Pruebas del modulo Docente Tutor (docenteOrchestrator)', () => {
       expect(resultado.success).toBe(true);
       expect(resultado.actividad.estadoAprobacion).toBe('aprobado');
       expect(actividadService.evaluarActividadLaboral).toHaveBeenCalledTimes(1);
+    });
+
+    it('debe listar unicamente las actividades pendientes del aula asignada al docente', async () => {
+      jest.spyOn(AulaVirtual, 'findById').mockResolvedValue({
+        _id: 'aula201',
+        docenteTutor: 'docente123',
+        modalidad: 'laboral',
+        estado: 'abierta',
+        horasRequeridas: 240
+      });
+      jest.spyOn(ActividadLaboral, 'findOne').mockResolvedValue({
+        aulaVirtual: 'aula201',
+        actividades: [
+          { _id: 'a1', fecha: new Date('2026-12-10T00:00:00Z'), horas: 5, estadoAprobacion: 'aprobado' },
+          { _id: 'a2', fecha: new Date('2026-12-11T00:00:00Z'), horas: 6, estadoAprobacion: 'pendiente' },
+          { _id: 'a3', fecha: new Date('2026-12-12T00:00:00Z'), horas: 7, estadoAprobacion: 'pendiente' }
+        ]
+      });
+
+      const res = await docenteOrchestrator.listarActividadesPendientes('aula201', 'docente123');
+      expect(res.success).toBe(true);
+      expect(res.totalPendientes).toBe(2);
+      expect(res.horasPendientes).toBe(13);
+      expect(res.actividades.map((a) => a._id)).toEqual(['a2', 'a3']);
+    });
+
+    it('debe aprobar todas las actividades pendientes en lote cuando el body viene vacio', async () => {
+      jest.spyOn(AulaVirtual, 'findById').mockResolvedValue({
+        _id: 'aula201',
+        docenteTutor: 'docente123',
+        modalidad: 'laboral',
+        estado: 'abierta',
+        horasRequeridas: 240
+      });
+      const registroMock = {
+        aulaVirtual: 'aula201',
+        actividades: [
+          { _id: 'a1', fecha: new Date('2026-12-09T00:00:00Z'), horas: 8, estadoAprobacion: 'aprobado', observacionesDocente: '' },
+          { _id: 'a2', fecha: new Date('2026-12-10T00:00:00Z'), horas: 6, estadoAprobacion: 'pendiente', observacionesDocente: '' },
+          { _id: 'a3', fecha: new Date('2026-12-11T00:00:00Z'), horas: 5, estadoAprobacion: 'pendiente', observacionesDocente: '' }
+        ],
+        save: jest.fn().mockResolvedValue(true)
+      };
+      jest.spyOn(ActividadLaboral, 'findOne').mockResolvedValue(registroMock);
+
+      const res = await docenteOrchestrator.evaluarActividadesPendientes('aula201', 'docente123', {});
+
+      expect(res.success).toBe(true);
+      expect(res.resumenLote.totalAprobadas).toBe(2);
+      expect(res.resumenLote.totalRechazadas).toBe(0);
+      expect(res.resumenLote.horasAprobadasLote).toBe(11);
+      expect(res.resumenHoras.horasAprobadas).toBe(19);
+      expect(registroMock.save).toHaveBeenCalledTimes(1);
+    });
+
+    it('debe rechazar las actividades indicadas en rechazadas y aprobar el resto de pendientes en la misma llamada', async () => {
+      jest.spyOn(AulaVirtual, 'findById').mockResolvedValue({
+        _id: 'aula201',
+        docenteTutor: 'docente123',
+        modalidad: 'laboral',
+        estado: 'abierta',
+        horasRequeridas: 240
+      });
+      const registroMock = {
+        aulaVirtual: 'aula201',
+        actividades: [
+          { _id: 'a1', fecha: new Date('2026-12-08T00:00:00Z'), horas: 5, estadoAprobacion: 'pendiente', observacionesDocente: '' },
+          { _id: 'a2', fecha: new Date('2026-12-09T00:00:00Z'), horas: 6, estadoAprobacion: 'pendiente', observacionesDocente: '' },
+          { _id: 'a3', fecha: new Date('2026-12-10T00:00:00Z'), horas: 7, estadoAprobacion: 'pendiente', observacionesDocente: '' },
+          { _id: 'a4', fecha: new Date('2026-12-11T00:00:00Z'), horas: 4, estadoAprobacion: 'pendiente', observacionesDocente: '' },
+          { _id: 'a5', fecha: new Date('2026-12-12T00:00:00Z'), horas: 8, estadoAprobacion: 'pendiente', observacionesDocente: '' }
+        ],
+        save: jest.fn().mockResolvedValue(true)
+      };
+      jest.spyOn(ActividadLaboral, 'findOne').mockResolvedValue(registroMock);
+
+      const res = await docenteOrchestrator.evaluarActividadesPendientes('aula201', 'docente123', {
+        observacionesDocente: 'Bitacoras verificadas',
+        rechazadas: [
+          {
+            actividadId: 'a3',
+            observacionesDocente: 'Detallar mejor las tareas tecnicas realizadas'
+          }
+        ]
+      });
+
+      expect(res.success).toBe(true);
+      expect(res.resumenLote.totalPendientesProcesadas).toBe(5);
+      expect(res.resumenLote.totalAprobadas).toBe(4);
+      expect(res.resumenLote.totalRechazadas).toBe(1);
+      expect(res.resumenLote.horasAprobadasLote).toBe(23);
+      expect(res.resumenLote.horasRechazadasLote).toBe(7);
+      expect(registroMock.actividades[2].estadoAprobacion).toBe('rechazado');
+      expect(registroMock.actividades[2].observacionesDocente).toBe('Detallar mejor las tareas tecnicas realizadas');
+      expect(registroMock.actividades[0].estadoAprobacion).toBe('aprobado');
+      expect(registroMock.actividades[4].estadoAprobacion).toBe('aprobado');
+      expect(registroMock.save).toHaveBeenCalledTimes(1);
+    });
+
+    it('debe rechazar la evaluacion en lote si no existen actividades pendientes o si falta observacion al rechazar', async () => {
+      jest.spyOn(AulaVirtual, 'findById').mockResolvedValue({
+        _id: 'aula201',
+        docenteTutor: 'docente123',
+        modalidad: 'laboral',
+        estado: 'abierta',
+        horasRequeridas: 240
+      });
+      jest.spyOn(ActividadLaboral, 'findOne').mockResolvedValue({
+        aulaVirtual: 'aula201',
+        actividades: [
+          { _id: 'a1', fecha: new Date('2026-12-10T00:00:00Z'), horas: 5, estadoAprobacion: 'aprobado' }
+        ]
+      });
+
+      await expect(
+        docenteOrchestrator.evaluarActividadesPendientes('aula201', 'docente123', {})
+      ).rejects.toMatchObject({ statusCode: 400 });
+
+      jest.spyOn(ActividadLaboral, 'findOne').mockResolvedValue({
+        aulaVirtual: 'aula201',
+        actividades: [
+          { _id: 'a2', fecha: new Date('2026-12-11T00:00:00Z'), horas: 5, estadoAprobacion: 'pendiente' }
+        ]
+      });
+
+      await expect(
+        docenteOrchestrator.evaluarActividadesPendientes('aula201', 'docente123', {
+          rechazadas: [{ actividadId: 'a2', observacionesDocente: '' }]
+        })
+      ).rejects.toMatchObject({ statusCode: 400 });
     });
   });
 

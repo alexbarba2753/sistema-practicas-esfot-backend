@@ -15,8 +15,9 @@ router.use(authMiddleware, requireRole(ROLES.DOCENTE));
 router.get('/aulas', docenteController.listarAulas);
 router.get('/aulas/:aulaId', docenteController.obtenerDetalleAula);
 
-// 2. Evaluacion de bitacora laboral
 router.get('/aulas/:aulaId/laborales', docenteController.listarActividadesLaborales);
+router.get('/aulas/:aulaId/laborales/pendientes', docenteController.listarActividadesPendientes);
+router.put('/aulas/:aulaId/laborales/evaluar-pendientes', docenteController.evaluarActividadesPendientes);
 router.put('/actividades/laborales/:actividadId/evaluar', docenteController.evaluarActividadLaboral);
 
 // 3. Revision y evaluacion de seguimiento del formulario F_AA_119 / FCP-001A

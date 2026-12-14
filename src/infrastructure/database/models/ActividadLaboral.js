@@ -17,6 +17,11 @@ const jornadaLaboralSchema = new mongoose.Schema(
       required: [true, 'La hora de salida es obligatoria (formato HH:mm)'],
       trim: true
     },
+    horasAlmuerzo: {
+      type: Number,
+      default: 0,
+      min: [0, 'Las horas de almuerzo no pueden ser negativas']
+    },
     horas: {
       type: Number,
       required: [true, 'El total de horas cumplidas es obligatorio'],

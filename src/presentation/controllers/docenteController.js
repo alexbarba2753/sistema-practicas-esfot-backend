@@ -30,10 +30,30 @@ export const docenteController = {
     }
   },
 
+  async listarActividadesPendientes(req, res, next) {
+    try {
+      const { aulaId } = req.params;
+      const resultado = await docenteOrchestrator.listarActividadesPendientes(aulaId, req.usuario.id);
+      res.json(resultado);
+    } catch (error) {
+      next(error);
+    }
+  },
+
   async evaluarActividadLaboral(req, res, next) {
     try {
       const { actividadId } = req.params;
       const resultado = await docenteOrchestrator.evaluarActividadLaboral(actividadId, req.usuario.id, req.body);
+      res.json(resultado);
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  async evaluarActividadesPendientes(req, res, next) {
+    try {
+      const { aulaId } = req.params;
+      const resultado = await docenteOrchestrator.evaluarActividadesPendientes(aulaId, req.usuario.id, req.body);
       res.json(resultado);
     } catch (error) {
       next(error);

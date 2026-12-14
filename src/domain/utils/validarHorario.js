@@ -1,4 +1,5 @@
 import { errorHttp } from './errorHttp.js';
+import { obtenerFechaISO } from './fechaEcuador.js';
 
 export const DIAS_SEMANA_INDICE = [
   'domingo',
@@ -28,6 +29,12 @@ function parsearHoraAMinutos(horaStr, dia, campo) {
   }
   const hh = Number(match[1]);
   const mm = Number(match[2]);
+  if (mm % 10 !== 0) {
+    throw errorHttp(
+      `En ${dia}, ${campo} (${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}) debe ingresarse en bloques de 10 minutos (ejemplo: 07:40, 07:50, 08:00)`,
+      400
+    );
+  }
   return {
     minutos: hh * 60 + mm,
     normalizada: `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`
@@ -96,10 +103,10 @@ export function validarYCalcularHorarioSemanal(datos = {}, aula = {}) {
 
   let horasProyectadas = 0;
   if (aula?.fechaInicio && aula?.fechaFin) {
-    const fInicio = new Date(aula.fechaInicio);
-    const fFin = new Date(aula.fechaFin);
-    const cursor = new Date(Date.UTC(fInicio.getUTCFullYear(), fInicio.getUTCMonth(), fInicio.getUTCDate()));
-    const limite = new Date(Date.UTC(fFin.getUTCFullYear(), fFin.getUTCMonth(), fFin.getUTCDate()));
+    const inicioStr = obtenerFechaISO(aula.fechaInicio);
+    const finStr = obtenerFechaISO(aula.fechaFin);
+    const cursor = new Date(`${inicioStr}T00:00:00.000Z`);
+    const limite = new Date(`${finStr}T00:00:00.000Z`);
 
     while (cursor <= limite) {
       const nombreDia = DIAS_SEMANA_INDICE[cursor.getUTCDay()];
@@ -109,8 +116,6 @@ export function validarYCalcularHorarioSemanal(datos = {}, aula = {}) {
     horasProyectadas = Math.round(horasProyectadas * 100) / 100;
 
     if (aula.horasRequeridas && horasProyectadas < aula.horasRequeridas) {
-      const inicioStr = fInicio.toISOString().split('T')[0];
-      const finStr = fFin.toISOString().split('T')[0];
       throw errorHttp(
         `El horario ingresado proyecta ${horasProyectadas}h entre ${inicioStr} y ${finStr}, lo cual no cubre el tiempo acordado en la carta de aceptacion (${aula.horasRequeridas}h)`,
         400

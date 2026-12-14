@@ -60,8 +60,8 @@ describe('Pruebas del modulo Estudiante (estudianteOrchestrator)', () => {
       const resultado = await estudianteOrchestrator.crearActividadLaboral('est123', 'aula101', {
         fecha: '2026-10-05',
         horaEntrada: '08:00',
-        horaSalida: '16:00',
-        horas: 8,
+        horaSalida: '17:00',
+        horasAlmuerzo: 1,
         descripcion: 'Desarrollo de servicios RESTful y documentacion'
       });
 
@@ -84,14 +84,18 @@ describe('Pruebas del modulo Estudiante (estudianteOrchestrator)', () => {
       jest.spyOn(actividadService, 'actualizarActividadLaboral').mockResolvedValue(mockActualizada);
 
       const resultado = await estudianteOrchestrator.actualizarActividadLaboral('est123', 'act101', {
-        horas: 6,
+        horaEntrada: '08:00',
+        horaSalida: '15:00',
+        horasAlmuerzo: 1,
         descripcion: 'Actualizacion de modulos y correccion de tests'
       });
 
       expect(resultado.success).toBe(true);
       expect(resultado.actividad.horas).toBe(6);
       expect(actividadService.actualizarActividadLaboral).toHaveBeenCalledWith('est123', 'act101', {
-        horas: 6,
+        horaEntrada: '08:00',
+        horaSalida: '15:00',
+        horasAlmuerzo: 1,
         descripcion: 'Actualizacion de modulos y correccion de tests'
       });
     });
@@ -145,8 +149,8 @@ describe('Pruebas del modulo Estudiante (estudianteOrchestrator)', () => {
         estudianteOrchestrator.crearActividadLaboral('est123', 'aula101', {
           fecha: '2026-10-05',
           horaEntrada: '08:00',
-          horaSalida: '16:00',
-          horas: 8,
+          horaSalida: '17:00',
+          horasAlmuerzo: 1,
           descripcion: 'Intento de registro laboral con expediente entregado'
         })
       ).rejects.toMatchObject({
@@ -177,7 +181,7 @@ describe('Pruebas del modulo Estudiante (estudianteOrchestrator)', () => {
 
       await expect(
         estudianteOrchestrator.actualizarActividadLaboral('est123', 'act101', {
-          horas: 6,
+          horasAlmuerzo: 1,
           descripcion: 'Intento de modificacion laboral con expediente entregado'
         })
       ).rejects.toMatchObject({

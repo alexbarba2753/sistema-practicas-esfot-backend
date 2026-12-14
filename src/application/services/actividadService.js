@@ -4,9 +4,13 @@ import { FormularioPendiente } from '../../infrastructure/database/models/Formul
 import { ESTADOS_ACTIVIDAD, ESTADOS_AULA, MODALIDADES } from '../../domain/constants/practicasConstants.js';
 import { errorHttp } from '../../domain/utils/errorHttp.js';
 import { validarJornadaLaboral } from '../../domain/utils/validarActividad.js';
+import { obtenerFechaHoyEcuadorISO, obtenerFechaISO } from '../../domain/utils/fechaEcuador.js';
+
+function redondearHoras(valor) {
+  return Math.round(Number(valor || 0) * 100) / 100;
+}
 
 export const actividadService = {
-  // Calcula el acumulado de horas aprobadas, pendientes y restantes del estudiante en el aula
   async calcularHorasAula(aulaId) {
     const aula = await AulaVirtual.findById(aulaId);
     if (!aula) throw errorHttp('Aula virtual no encontrada', 404);
@@ -28,21 +32,24 @@ export const actividadService = {
       }
     }
 
+    horasAprobadas = redondearHoras(horasAprobadas);
+    horasPendientes = redondearHoras(horasPendientes);
+    horasRechazadas = redondearHoras(horasRechazadas);
+
     const porcentaje = Math.min(100, Math.round((horasAprobadas / aula.horasRequeridas) * 100));
 
     return {
       horasAprobadas,
       horasPendientes,
       horasRechazadas,
-      totalRegistradas: horasAprobadas + horasPendientes,
+      totalRegistradas: redondearHoras(horasAprobadas + horasPendientes),
       horasRequeridas: aula.horasRequeridas,
-      horasRestantes: Math.max(0, aula.horasRequeridas - horasAprobadas),
+      horasRestantes: redondearHoras(Math.max(0, aula.horasRequeridas - horasAprobadas)),
       porcentajeCompletado: porcentaje,
       cumplioRequisito: horasAprobadas >= aula.horasRequeridas
     };
   },
 
-  // Registra una jornada de practica laboral con validacion estricta y prevencion de duplicados diarios
   async crearActividadLaboral(estudianteId, aulaId, datos) {
     const aula = await AulaVirtual.findById(aulaId);
     if (!aula) throw errorHttp('Aula virtual no encontrada', 404);
@@ -73,13 +80,11 @@ export const actividadService = {
 
     const resumenPrevio = await this.calcularHorasAula(aulaId);
     const datosValidados = validarJornadaLaboral(datos, aula, resumenPrevio);
-
-    // Prevencion de registros duplicados en el mismo dia calendario dentro del aula
-    const fechaIsoNueva = datosValidados.fechaObj.toISOString().split('T')[0];
+    const fechaIsoNueva = datosValidados.fechaStr;
 
     let registro = await ActividadLaboral.findOne({ aulaVirtual: aulaId });
     const duplicada = (registro?.actividades || []).some(
-      (a) => new Date(a.fecha).toISOString().split('T')[0] === fechaIsoNueva
+      (a) => obtenerFechaISO(a.fecha) === fechaIsoNueva
     );
 
     if (duplicada) {
@@ -101,6 +106,7 @@ export const actividadService = {
       fecha: datosValidados.fechaObj,
       horaEntrada: datosValidados.horaEntrada,
       horaSalida: datosValidados.horaSalida,
+      horasAlmuerzo: datosValidados.horasAlmuerzo,
       horas: datosValidados.horas,
       descripcion: datosValidados.descripcion,
       estadoAprobacion: ESTADOS_ACTIVIDAD.PENDIENTE,
@@ -138,7 +144,37 @@ export const actividadService = {
     };
   },
 
-  // Permite al estudiante actualizar una jornada laboral siempre que no haya sido aprobada
+  async listarActividadesPendientesDocente(aulaId, docenteId) {
+    const aula = await AulaVirtual.findById(aulaId);
+    if (!aula) throw errorHttp('Aula virtual no encontrada', 404);
+
+    if (aula.modalidad !== MODALIDADES.LABORAL) {
+      throw errorHttp('Esta aula virtual no pertenece a la modalidad de Practicas Laborales', 400);
+    }
+
+    if (aula.docenteTutor?.toString() !== docenteId.toString()) {
+      throw errorHttp('No estas autorizado para consultar actividades de esta aula virtual', 403);
+    }
+
+    const registro = await ActividadLaboral.findOne({ aulaVirtual: aulaId });
+    const pendientes = (registro?.actividades || [])
+      .filter((a) => a.estadoAprobacion === ESTADOS_ACTIVIDAD.PENDIENTE)
+      .sort((a, b) => new Date(a.fecha) - new Date(b.fecha));
+
+    const horasPendientes = redondearHoras(
+      pendientes.reduce((acc, a) => acc + Number(a.horas || 0), 0)
+    );
+    const resumenHoras = await this.calcularHorasAula(aulaId);
+
+    return {
+      success: true,
+      totalPendientes: pendientes.length,
+      horasPendientes,
+      actividades: pendientes,
+      resumenHoras
+    };
+  },
+
   async actualizarActividadLaboral(estudianteId, actividadId, datos) {
     const registro = await ActividadLaboral.findOne({ 'actividades._id': actividadId });
     if (!registro) throw errorHttp('Actividad laboral no encontrada', 404);
@@ -165,23 +201,30 @@ export const actividadService = {
       throw errorHttp('El expediente ya fue entregado a revision; no se pueden anadir/modificar actividades', 403);
     }
 
-    const fechaBase = datos.fecha || (actividad.fecha instanceof Date ? actividad.fecha.toISOString().split('T')[0] : actividad.fecha);
+    const fechaBase = datos.fecha || obtenerFechaISO(actividad.fecha);
+    const almuerzoInput =
+      datos.horasAlmuerzo !== undefined
+        ? datos.horasAlmuerzo
+        : datos.horaAlmuerzo !== undefined
+          ? datos.horaAlmuerzo
+          : (actividad.horasAlmuerzo ?? 0);
+
     const datosParaValidar = {
       fecha: fechaBase,
       horaEntrada: datos.horaEntrada || actividad.horaEntrada,
       horaSalida: datos.horaSalida || actividad.horaSalida,
-      horas: datos.horas !== undefined ? datos.horas : actividad.horas,
+      horasAlmuerzo: almuerzoInput,
       descripcion: datos.descripcion || actividad.descripcion
     };
 
     const resumenPrevio = await this.calcularHorasAula(aula._id);
     const datosValidados = validarJornadaLaboral(datosParaValidar, aula, resumenPrevio);
+    const fechaIsoEditada = datosValidados.fechaStr;
 
-    const fechaIsoEditada = datosValidados.fechaObj.toISOString().split('T')[0];
     const duplicada = registro.actividades.some(
       (a) =>
         a._id?.toString() !== actividadId.toString() &&
-        new Date(a.fecha).toISOString().split('T')[0] === fechaIsoEditada
+        obtenerFechaISO(a.fecha) === fechaIsoEditada
     );
 
     if (duplicada) {
@@ -194,6 +237,7 @@ export const actividadService = {
     actividad.fecha = datosValidados.fechaObj;
     actividad.horaEntrada = datosValidados.horaEntrada;
     actividad.horaSalida = datosValidados.horaSalida;
+    actividad.horasAlmuerzo = datosValidados.horasAlmuerzo;
     actividad.horas = datosValidados.horas;
     actividad.descripcion = datosValidados.descripcion;
     actividad.estadoAprobacion = ESTADOS_ACTIVIDAD.PENDIENTE;
@@ -210,7 +254,6 @@ export const actividadService = {
     };
   },
 
-  // Evaluacion por parte del docente tutor para aprobar o rechazar con retroalimentacion
   async evaluarActividadLaboral(actividadId, docenteId, datos) {
     const registro = await ActividadLaboral.findOne({ 'actividades._id': actividadId });
     if (!registro) throw errorHttp('Actividad laboral no encontrada', 404);
@@ -230,6 +273,17 @@ export const actividadService = {
       throw errorHttp("El estado de evaluacion debe ser 'aprobado' o 'rechazado'", 400);
     }
 
+    if (estado === ESTADOS_ACTIVIDAD.APROBADO) {
+      const fechaActStr = obtenerFechaISO(actividad.fecha);
+      const hoyEcuadorStr = obtenerFechaHoyEcuadorISO();
+      if (fechaActStr && fechaActStr > hoyEcuadorStr) {
+        throw errorHttp(
+          `No se puede aprobar una actividad con fecha futura (${fechaActStr}; hoy es ${hoyEcuadorStr})`,
+          400
+        );
+      }
+    }
+
     actividad.estadoAprobacion = estado;
     actividad.observacionesDocente = observacionesDocente ? observacionesDocente.trim() : '';
     await registro.save();
@@ -241,6 +295,132 @@ export const actividadService = {
       message: `Actividad laboral ${estado === ESTADOS_ACTIVIDAD.APROBADO ? 'aprobada' : 'rechazada'} exitosamente`,
       actividad,
       resumenHoras: resumen
+    };
+  },
+
+  async evaluarActividadesPendientesDocente(aulaId, docenteId, datos = {}) {
+    const aula = await AulaVirtual.findById(aulaId);
+    if (!aula) throw errorHttp('Aula virtual no encontrada', 404);
+
+    if (aula.modalidad !== MODALIDADES.LABORAL) {
+      throw errorHttp('Esta aula virtual no pertenece a la modalidad de Practicas Laborales', 400);
+    }
+
+    if (aula.docenteTutor?.toString() !== docenteId.toString()) {
+      throw errorHttp('No estas autorizado para evaluar actividades de esta aula virtual', 403);
+    }
+
+    if (aula.estado !== ESTADOS_AULA.ABIERTA) {
+      throw errorHttp('El aula virtual se encuentra cerrada; no se pueden evaluar actividades', 400);
+    }
+
+    const registro = await ActividadLaboral.findOne({ aulaVirtual: aulaId });
+    const pendientes = (registro?.actividades || []).filter(
+      (a) => a.estadoAprobacion === ESTADOS_ACTIVIDAD.PENDIENTE
+    );
+
+    if (!registro || pendientes.length === 0) {
+      throw errorHttp('No existen actividades laborales pendientes por calificar en esta aula', 400);
+    }
+
+    const rechazadasRaw =
+      datos?.rechazadas !== undefined ? datos.rechazadas : datos?.actividadesRechazadas;
+
+    if (rechazadasRaw !== undefined && !Array.isArray(rechazadasRaw)) {
+      throw errorHttp("El campo 'rechazadas' debe ser un arreglo de objetos { actividadId, observacionesDocente }", 400);
+    }
+
+    const mapaPendientes = new Map(pendientes.map((a) => [a._id.toString(), a]));
+    const mapaRechazos = new Map();
+
+    for (const item of rechazadasRaw || []) {
+      const idRaw = String(item?.actividadId ?? item?.id ?? '').trim();
+      if (!idRaw) {
+        throw errorHttp("Cada elemento en 'rechazadas' debe incluir el campo 'actividadId'", 400);
+      }
+      if (!mapaPendientes.has(idRaw)) {
+        throw errorHttp(
+          `La actividad '${idRaw}' no existe o no se encuentra en estado pendiente dentro de esta aula`,
+          400
+        );
+      }
+      if (mapaRechazos.has(idRaw)) {
+        throw errorHttp(`La actividad '${idRaw}' esta repetida en la lista de rechazadas`, 400);
+      }
+      const obsRechazo = String(
+        item?.observacionesDocente ?? item?.observaciones ?? item?.motivo ?? ''
+      ).trim();
+      if (!obsRechazo) {
+        throw errorHttp(
+          `Debe ingresar 'observacionesDocente' para explicar el rechazo de la actividad '${idRaw}'`,
+          400
+        );
+      }
+      mapaRechazos.set(idRaw, obsRechazo);
+    }
+
+    const hoyEcuadorStr = obtenerFechaHoyEcuadorISO();
+    const obsAprobacion = String(
+      datos?.observacionesDocente ?? datos?.observacionesAprobacion ?? ''
+    ).trim();
+
+    for (const act of pendientes) {
+      const idStr = act._id.toString();
+      if (!mapaRechazos.has(idStr)) {
+        const fechaActStr = obtenerFechaISO(act.fecha);
+        if (fechaActStr && fechaActStr > hoyEcuadorStr) {
+          throw errorHttp(
+            `No se puede aprobar una actividad con fecha futura (${fechaActStr}; hoy es ${hoyEcuadorStr})`,
+            400
+          );
+        }
+      }
+    }
+
+    const actividadesAprobadas = [];
+    const actividadesRechazadas = [];
+
+    for (const act of pendientes) {
+      const idStr = act._id.toString();
+      if (mapaRechazos.has(idStr)) {
+        act.estadoAprobacion = ESTADOS_ACTIVIDAD.RECHAZADO;
+        act.observacionesDocente = mapaRechazos.get(idStr);
+        actividadesRechazadas.push(act);
+      } else {
+        act.estadoAprobacion = ESTADOS_ACTIVIDAD.APROBADO;
+        act.observacionesDocente = obsAprobacion;
+        actividadesAprobadas.push(act);
+      }
+    }
+
+    await registro.save();
+    const resumenHoras = await this.calcularHorasAula(aulaId);
+
+    const horasAprobadasLote = redondearHoras(
+      actividadesAprobadas.reduce((acc, a) => acc + Number(a.horas || 0), 0)
+    );
+    const horasRechazadasLote = redondearHoras(
+      actividadesRechazadas.reduce((acc, a) => acc + Number(a.horas || 0), 0)
+    );
+
+    const message =
+      actividadesRechazadas.length === 0
+        ? `Se aprobaron todas las actividades pendientes (${actividadesAprobadas.length})`
+        : `Evaluacion en lote completada: ${actividadesAprobadas.length} aprobada(s) y ${actividadesRechazadas.length} rechazada(s)`;
+
+    return {
+      success: true,
+      message,
+      resumenLote: {
+        totalPendientesProcesadas: pendientes.length,
+        totalAprobadas: actividadesAprobadas.length,
+        horasAprobadasLote,
+        totalRechazadas: actividadesRechazadas.length,
+        horasRechazadasLote
+      },
+      actividadesAprobadas,
+      actividadesRechazadas,
+      resumenHoras
     };
   }
 };

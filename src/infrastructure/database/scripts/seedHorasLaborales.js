@@ -116,6 +116,7 @@ async function ejecutarSeed(aula) {
         fecha: new Date(cursor.getTime()),
         horaEntrada,
         horaSalida,
+        horasAlmuerzo: 0,
         horas: horasJornada,
         descripcion: DESCRIPCIONES_BASE[idxDesc % DESCRIPCIONES_BASE.length],
         estadoAprobacion: ESTADOS_ACTIVIDAD.APROBADO,
