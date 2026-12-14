@@ -185,5 +185,31 @@ describe('Servicio de generacion de reportes e informes en Excel', () => {
       expect(ws.getCell('B114').value).toBe('0603299058');
       expect(ws.getCell('G113').value).toBe('Dra. Ing. Eliana Jiménez Álvaro');
     });
+
+    it('debe renderizar G74 (observacionesPlan) y A88 (observacionesMejora) aunque se actualicen manualmente sin completadoPorTutor', async () => {
+      const { buffer } = await excelService.generarExcelInformeLaboral({
+        aula: { carrera: '(RRA20) Desarrollo de Software', modalidad: 'laboral', horasRequeridas: 240 },
+        estudiante: { nombres: 'Ana', apellidos: 'Lopez', cedula: '1723456799' },
+        docente: { nombres: 'Byron', apellidos: 'Loarte' },
+        formularioPendiente: {
+          seguimientoTutor: {
+            completadoPorTutor: false,
+            observacionesPlan: 'Observación manual para celda G74.',
+            observacionesMejora: 'Acción de mejora manual para celda A88.'
+          }
+        }
+      });
+
+      const wb = new ExcelJS.Workbook();
+      await wb.xlsx.load(buffer);
+      const ws = wb.getWorksheet('FORMULARIO');
+      expect(ws.getCell('G74').value).toBe('Observación manual para celda G74.');
+      expect(ws.getCell('A88').value).toEqual({
+        richText: [
+          { font: { name: 'Tahoma', size: 9, bold: true, color: { argb: 'FF000000' } }, text: 'Observaciones / acciones de mejora: ' },
+          { font: { name: 'Tahoma', size: 9, color: { argb: 'FF000000' } }, text: 'Acción de mejora manual para celda A88.' }
+        ]
+      });
+    });
   });
 });

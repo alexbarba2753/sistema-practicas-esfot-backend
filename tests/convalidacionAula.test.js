@@ -164,6 +164,8 @@ describe('Flujo completo de aulas temporales de Convalidacion (FCP_001A + Certif
       estudiante: 'est1',
       modalidad: 'servicioComunitario',
       tipoAula: 'convalidacion',
+      carrera: '(RRA20) Desarrollo de Software',
+      documentacionSoporte: 'Certificado de Prácticas de Servicio Comunitario - EPN - Secretaría General (96 horas)',
       totalHoras: 96,
       estado: 'borrador',
       validadoPorEstudiante: false,
@@ -172,7 +174,7 @@ describe('Flujo completo de aulas temporales de Convalidacion (FCP_001A + Certif
       datosEstudiante: { nombresApellidos: 'Byron Loarte', cedula: '1754768990', correo: 'byron@epn.edu.ec', telefono: 'N/A', celular: '0985510920' },
       fechasConvalidacion: { fechaInicio: '10/07/2025', fechaFin: '06/01/2026', horasSolicitadasRaw: '96' },
       declaracionResponsabilidad: { nombresApellidos: 'Byron Loarte', cedula: '1754768990', fecha: '06/01/2026' },
-      entidadReceptora: { razonSocial: 'EPN', ruc: '1760005620001', direccion: 'Ladron de Guevara', ciudad: 'Quito', telefono: '022976300', celular: '0990000000', correo: 'info@epn.edu.ec', tipoEntidad: 'PUBLICA', campoAmplio: 'TIC', campoEspecifico: 'TIC', codigoProyecto: 'N/A', nombreProyecto: 'N/A' },
+      entidadReceptora: { razonSocial: 'EPN - Secretaría General', areaAsignada: 'Secretaría General', ruc: '1760005620001', direccion: 'Ladron de Guevara', ciudad: 'Quito', telefono: '022976300', celular: '0990000000', correo: 'info@epn.edu.ec', tipoEntidad: 'PUBLICA', campoAmplio: 'TIC', campoEspecifico: 'TIC', codigoProyecto: 'N/A', nombreProyecto: 'N/A' },
       contenidoIa: { resumenActividades: 'Resumen', contribucionConocimientos: 'Contribucion', resultadosAprendizaje: 'Resultados', asignaturasMalla: 'Programacion (TDSD214).' },
       seguimientoTutor: {},
       resolucionComision: {},
@@ -195,14 +197,25 @@ describe('Flujo completo de aulas temporales de Convalidacion (FCP_001A + Certif
     jest.spyOn(FormularioPendiente, 'findOne').mockResolvedValue(formDoc);
     jest.spyOn(Usuario, 'findById').mockResolvedValue({ _id: 'admin1', nombres: 'Admin', apellidos: 'CPP' });
 
-    // 1. Estudiante no puede entregar si nunca corrio validar-formulario
+    // 1. Estudiante no puede entregar si no ejecuto la mejora con IA
+    await expect(estudianteOrchestrator.entregarExpediente('convAula1', 'est1')).rejects.toThrow('mejora con IA');
+
+    // 2. Con IA ejecutada pero sin validar-formulario tampoco puede entregar
+    formDoc.fechaGeneracionIa = new Date('2026-01-07T00:00:00Z');
     await expect(estudianteOrchestrator.entregarExpediente('convAula1', 'est1')).rejects.toThrow('validar-formulario');
 
-    // 2. Estudiante corre validar-formulario y luego entrega
-    const valEst = await estudianteOrchestrator.validarFormularioConvalidacion('convAula1', 'est1');
-    expect(valEst.success).toBe(true);
+    // 3. Estudiante corre validar-formulario; si tiene mas de 1 error se bloquea entrega
+    formDoc.entidadReceptora.telefono = 'N/A';
+    formDoc.entidadReceptora.celular = 'N/A';
+    const valConErrores = await estudianteOrchestrator.validarFormularioConvalidacion('convAula1', 'est1');
+    expect(valConErrores.totalErrores).toBe(2);
     expect(formDoc.validadoPorEstudiante).toBe(true);
+    await expect(estudianteOrchestrator.entregarExpediente('convAula1', 'est1')).rejects.toThrow('máximo permitido: 1');
 
+    // 4. Al corregir y quedar con <= 1 error ya permite entregar
+    formDoc.entidadReceptora.telefono = '022976300';
+    const valUnError = await estudianteOrchestrator.validarFormularioConvalidacion('convAula1', 'est1');
+    expect(valUnError.totalErrores).toBe(1);
     const entrega = await estudianteOrchestrator.entregarExpediente('convAula1', 'est1');
     expect(entrega.success).toBe(true);
     expect(aulaDoc.expedienteEntregado).toBe(true);
@@ -317,12 +330,13 @@ describe('Flujo completo de aulas temporales de Convalidacion (FCP_001A + Certif
           celular: '0985510920'
         },
         entidadReceptora: {
-          razonSocial: 'Platzi',
+          razonSocial: 'Platzi - Escuela de Software',
+          areaAsignada: 'Escuela de Software',
           ruc: 'N/A',
           direccion: 'Carrera 7 #71-21',
           ciudad: 'Bogotá, Colombia',
-          telefono: 'N/A',
-          celular: 'N/A',
+          telefono: '022555123',
+          celular: '0991112233',
           correo: 'info@platzi.com',
           tipoEntidad: 'ORGANISMO INTERNACIONAL',
           campoAmplio: 'EDUCACION',
@@ -380,7 +394,7 @@ describe('Flujo completo de aulas temporales de Convalidacion (FCP_001A + Certif
     expect(ws.getCell('H28').alignment.horizontal).toBe('center');
     expect(ws.getCell('J28').value).toBe('0985510920');
     expect(ws.getCell('J28').alignment.horizontal).toBe('center');
-    expect(ws.getCell('C34').value).toBe('Platzi');
+    expect(ws.getCell('C34').value).toBe('Platzi - Escuela de Software');
     expect(ws.getCell('D38').value).toEqual({
       text: 'info@platzi.com',
       hyperlink: 'mailto:info@platzi.com'
@@ -590,5 +604,44 @@ describe('Flujo completo de aulas temporales de Convalidacion (FCP_001A + Certif
     expect(formLabDto.declaracionResponsabilidad).not.toHaveProperty('fecha');
     expect(formLabDto.seccion1y2Marcas).toBeUndefined();
     expect(formLabDto.datosEstudiante).toBeUndefined();
+  });
+
+  it('debe pintar en rojo los placeholders cuando el Excel FCP-001A tiene campos vacios, sin area o fechas no reconocidas', async () => {
+    const { buffer } = await excelService.generarExcelInformeConvalidacionFcp001a({
+      aula: { carrera: '(RRA20) Desarrollo de Software', modalidad: 'servicioComunitario', horasRequeridas: 0 },
+      estudiante: { nombres: 'Juan', apellidos: 'Perez', cedula: '1723456784', correo: 'juan@epn.edu.ec' },
+      docente: { nombres: 'Doc', apellidos: 'Tutor' },
+      formularioPendiente: {
+        totalHoras: 0,
+        entidadReceptora: {
+          razonSocial: 'EPN',
+          ruc: 'INGRESAR RUC',
+          telefono: 'N/A',
+          celular: ''
+        },
+        fechasConvalidacion: {
+          fechaInicio: 'mayo 2025',
+          fechaFin: 'DD/MM/AAAA'
+        },
+        contenidoIa: {
+          resumenActividades: 'INGRESAR RESUMEN DE ACTIVIDADES'
+        }
+      }
+    });
+
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(buffer);
+    const ws = wb.getWorksheet('FORMULARIO');
+    expect(ws.getCell('C34').value).toBe('EPN - INGRESAR ÁREA');
+    expect(ws.getCell('C34').fill.fgColor.argb).toBe('FFFFC7CE');
+    expect(ws.getCell('C34').font.color.argb).toBe('FF9C0006');
+    expect(ws.getCell('C35').value).toBe('INGRESAR RUC');
+    expect(ws.getCell('C35').fill.fgColor.argb).toBe('FFFFC7CE');
+    expect(ws.getCell('H37').value).toBe('INGRESAR TELÉFONO');
+    expect(ws.getCell('H37').fill.fgColor.argb).toBe('FFFFC7CE');
+    expect(ws.getCell('C58').value).toBe('DD/MM/AAAA');
+    expect(ws.getCell('C58').fill.fgColor.argb).toBe('FFFFC7CE');
+    expect(ws.getCell('A48').value).toBe('INGRESAR RESUMEN DE ACTIVIDADES');
+    expect(ws.getCell('A48').fill.fgColor.argb).toBe('FFFFC7CE');
   });
 });

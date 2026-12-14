@@ -3,10 +3,14 @@ import fs from 'fs';
 import ExcelJS from 'exceljs';
 import { errorHttp } from '../../domain/utils/errorHttp.js';
 import {
+  PLACEHOLDERS_FCP001A,
   construirObservacionComisionEstandar,
   construirTextoSeccion4Estandar,
   construirTextoSeccion7HorasEstandar,
-  formatearFechaDDMMAAAA
+  esValorVacioOPlaceholder,
+  extraerEmpresaYArea,
+  formatearFechaDDMMAAAA,
+  normalizarFechaTolerante
 } from '../../domain/utils/validarConvalidacionFcp001a.js';
 import { CARRERA_DEFECTO, MODALIDADES } from '../../domain/constants/practicasConstants.js';
 
@@ -450,11 +454,20 @@ export const excelService = {
     });
 
     // 6. Seguimiento y evaluacion del tutor academico (Azul)
-    if (seg.completadoPorTutor) {
-      escribirCelda('B74', seg.conformidadPlan !== false ? 'X' : '', { bold: true, horizontal: 'center' });
-      escribirCelda('D74', seg.conformidadPlan === false ? 'X' : '', { bold: true, horizontal: 'center' });
-      if (seg.observacionesPlan) {
-        inyectarTexto('G74', 74, seg.observacionesPlan, { ancho: 52, minAlto: 26, vertical: 'middle' });
+    const tieneDatosSeguimiento =
+      Boolean(seg.completadoPorTutor) ||
+      Boolean(seg.observacionesPlan) ||
+      Boolean(seg.observacionesMejora) ||
+      Boolean(seg.novedades) ||
+      (Array.isArray(seg.actividadesSeguimiento) && seg.actividadesSeguimiento.length > 0);
+
+    if (tieneDatosSeguimiento) {
+      if (seg.completadoPorTutor) {
+        escribirCelda('B74', seg.conformidadPlan !== false ? 'X' : '', { bold: true, horizontal: 'center' });
+        escribirCelda('D74', seg.conformidadPlan === false ? 'X' : '', { bold: true, horizontal: 'center' });
+      }
+      if (seg.observacionesPlan !== undefined && seg.observacionesPlan !== null && String(seg.observacionesPlan).trim() !== '') {
+        inyectarTexto('G74', 74, seg.observacionesPlan, { ancho: 46, minAlto: 26, vertical: 'middle' });
       }
       if (seg.novedades) {
         inyectarTexto('A76', 76, seg.novedades, { ancho: 138, minAlto: 24, vertical: 'top' });
@@ -477,21 +490,23 @@ export const excelService = {
         }
       });
 
-      const evalT = seg.evaluacionCualitativaTutor || {};
-      const obsEvalT = seg.observacionesEvaluacionTutor || {};
-      escribirCelda('G85', evalT.recomiendaEntidad !== false ? 'X' : '', { bold: true, horizontal: 'center' });
-      escribirCelda('H85', evalT.recomiendaEntidad === false ? 'X' : '', { bold: true, horizontal: 'center' });
-      if (obsEvalT.recomiendaEntidad) escribirCelda('I85', obsEvalT.recomiendaEntidad, { size: 8 });
+      if (seg.completadoPorTutor) {
+        const evalT = seg.evaluacionCualitativaTutor || {};
+        const obsEvalT = seg.observacionesEvaluacionTutor || {};
+        escribirCelda('G85', evalT.recomiendaEntidad !== false ? 'X' : '', { bold: true, horizontal: 'center' });
+        escribirCelda('H85', evalT.recomiendaEntidad === false ? 'X' : '', { bold: true, horizontal: 'center' });
+        if (obsEvalT.recomiendaEntidad) escribirCelda('I85', obsEvalT.recomiendaEntidad, { size: 8 });
 
-      escribirCelda('G86', evalT.aportaPerfilEgreso !== false ? 'X' : '', { bold: true, horizontal: 'center' });
-      escribirCelda('H86', evalT.aportaPerfilEgreso === false ? 'X' : '', { bold: true, horizontal: 'center' });
-      if (obsEvalT.aportaPerfilEgreso) escribirCelda('I86', obsEvalT.aportaPerfilEgreso, { size: 8 });
+        escribirCelda('G86', evalT.aportaPerfilEgreso !== false ? 'X' : '', { bold: true, horizontal: 'center' });
+        escribirCelda('H86', evalT.aportaPerfilEgreso === false ? 'X' : '', { bold: true, horizontal: 'center' });
+        if (obsEvalT.aportaPerfilEgreso) escribirCelda('I86', obsEvalT.aportaPerfilEgreso, { size: 8 });
 
-      escribirCelda('G87', evalT.recomiendaAprobacion !== false ? 'X' : '', { bold: true, horizontal: 'center' });
-      escribirCelda('H87', evalT.recomiendaAprobacion === false ? 'X' : '', { bold: true, horizontal: 'center' });
-      if (obsEvalT.recomiendaAprobacion) escribirCelda('I87', obsEvalT.recomiendaAprobacion, { size: 8 });
+        escribirCelda('G87', evalT.recomiendaAprobacion !== false ? 'X' : '', { bold: true, horizontal: 'center' });
+        escribirCelda('H87', evalT.recomiendaAprobacion === false ? 'X' : '', { bold: true, horizontal: 'center' });
+        if (obsEvalT.recomiendaAprobacion) escribirCelda('I87', obsEvalT.recomiendaAprobacion, { size: 8 });
+      }
 
-      if (seg.observacionesMejora) {
+      if (seg.observacionesMejora !== undefined && seg.observacionesMejora !== null && String(seg.observacionesMejora).trim() !== '') {
         const obsLimpia = limpiarTextoFcp001a(seg.observacionesMejora);
         const cellA88 = worksheet.getCell('A88');
         cellA88.value = {
@@ -622,8 +637,36 @@ export const excelService = {
       aplicarEstiloCelda(ref, opciones);
     };
 
-    const escribirCorreoCelda = (ref, valor, { horizontal = 'left' } = {}) => {
+    const escribirCeldaAlerta = (
+      ref,
+      placeholderTexto,
+      { name = 'Tahoma', size = 9, horizontal = 'left', vertical = 'middle', wrapText = true } = {}
+    ) => {
+      const cell = worksheet.getCell(ref);
+      cell.value = placeholderTexto;
+      cell.style = {
+        ...cell.style,
+        fill: { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFC7CE' } },
+        font: { name, size, bold: true, color: { argb: 'FF9C0006' } },
+        alignment: { wrapText, vertical, horizontal }
+      };
+    };
+
+    const escribirCampoConPlaceholder = (ref, valor, placeholderKey, opciones = {}) => {
+      if (esValorVacioOPlaceholder(valor)) {
+        escribirCeldaAlerta(ref, PLACEHOLDERS_FCP001A[placeholderKey] || 'INGRESAR DATO', opciones);
+        return false;
+      }
+      escribirCelda(ref, String(valor).trim(), opciones);
+      return true;
+    };
+
+    const escribirCorreoCelda = (ref, valor, { horizontal = 'left', placeholderKey = 'correo' } = {}) => {
       const texto = String(valor || '').trim();
+      if (esValorVacioOPlaceholder(texto)) {
+        escribirCeldaAlerta(ref, PLACEHOLDERS_FCP001A[placeholderKey] || 'INGRESAR CORREO ELECTRÓNICO', { horizontal });
+        return;
+      }
       const cell = worksheet.getCell(ref);
       const matchCorreo = texto.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
       if (matchCorreo) {
@@ -705,55 +748,93 @@ export const excelService = {
     const telSec3 = datosEst.telefono || obtenerTelefonoFijoEstudiante(datosEst, estudiante?.telefono) || 'N/A';
     const celSec3 = datosEst.celular || estudiante?.telefono || 'N/A';
 
-    escribirCelda('C26', nombreSec3, { bold: true, horizontal: 'left' });
-    escribirCelda('C27', cedulaSec3, { bold: true, horizontal: 'left' });
-    escribirCorreoCelda('C28', correoSec3, { horizontal: 'left' });
-    escribirCelda('H28', telSec3, { bold: true, horizontal: 'center' });
-    escribirCelda('J28', celSec3, { bold: true, horizontal: 'center' });
+    escribirCampoConPlaceholder('C26', nombreSec3, 'estudianteNombre', { bold: true, horizontal: 'left' });
+    escribirCampoConPlaceholder('C27', cedulaSec3, 'cedula', { bold: true, horizontal: 'left' });
+    escribirCorreoCelda('C28', correoSec3, { horizontal: 'left', placeholderKey: 'correo' });
+    if (esValorVacioOPlaceholder(datosEst.telefono) && String(datosEst.telefono || '').trim()) {
+      escribirCeldaAlerta('H28', PLACEHOLDERS_FCP001A.telefonoEstudiante, { horizontal: 'center' });
+    } else {
+      escribirCelda('H28', telSec3, { bold: true, horizontal: 'center' });
+    }
+    if (esValorVacioOPlaceholder(datosEst.celular) && String(datosEst.celular || '').trim()) {
+      escribirCeldaAlerta('J28', PLACEHOLDERS_FCP001A.celularEstudiante, { horizontal: 'center' });
+    } else {
+      escribirCelda('J28', celSec3, { bold: true, horizontal: 'center' });
+    }
 
     const calcularLineasEnvueltas = (texto = '', ancho = 138) =>
       String(texto || '')
         .split('\n')
         .reduce((total, linea) => total + Math.max(1, Math.ceil(linea.length / ancho)), 0);
 
-    // Seccion 4: Documentacion soporte estandarizada
+    // Seccion 4: Documentacion soporte estandarizada (usando empresa y area de Seccion 5)
+    const infoEmpAreaSec5 = extraerEmpresaYArea(
+      entidad.razonSocial || aula?.datosInstitucion?.razonSocial || '',
+      entidad.areaAsignada || aula?.datosInstitucion?.areaAsignada || ''
+    );
     const horasCert =
       formularioPendiente?.horasCertificado ||
       aula?.certificadoPdf?.horasDetectadas ||
       formularioPendiente?.totalHoras ||
       aula?.horasRequeridas;
-    const sec4Texto =
-      formularioPendiente?.documentacionSoporte ||
-      construirTextoSeccion4Estandar({
-        modalidad: aula?.modalidad,
-        areaOEmpresa: entidad.razonSocial || aula?.datosInstitucion?.razonSocial,
-        tituloCertificado: formularioPendiente?.tituloCertificado,
-        horasCertificado: horasCert
-      });
-    escribirCelda('A31', sec4Texto, { vertical: 'middle', horizontal: 'left' });
-    worksheet.getRow(31).height = Math.max(20, Math.ceil(calcularLineasEnvueltas(sec4Texto, 138) * 12.4 + 6));
+    const docSoporteRaw = formularioPendiente?.documentacionSoporte;
+    if (esValorVacioOPlaceholder(docSoporteRaw) && String(docSoporteRaw || '').trim()) {
+      escribirCeldaAlerta('A31', PLACEHOLDERS_FCP001A.documentacionSoporte, { vertical: 'middle', horizontal: 'left' });
+      worksheet.getRow(31).height = 22;
+    } else {
+      const sec4Texto =
+        (!esValorVacioOPlaceholder(docSoporteRaw) ? docSoporteRaw : '') ||
+        construirTextoSeccion4Estandar({
+          modalidad: aula?.modalidad,
+          empresa: infoEmpAreaSec5.empresa || entidad.razonSocial || aula?.datosInstitucion?.razonSocial,
+          area: infoEmpAreaSec5.area,
+          tituloCertificado: formularioPendiente?.tituloCertificado,
+          horasCertificado: horasCert
+        });
+      escribirCelda('A31', sec4Texto, { vertical: 'middle', horizontal: 'left' });
+      worksheet.getRow(31).height = Math.max(20, Math.ceil(calcularLineasEnvueltas(sec4Texto, 138) * 12.4 + 6));
+    }
 
-    // Seccion 5: Informacion de la institucion (estilo oficial del PDF)
-    if (entidad.razonSocial) escribirCelda('C34', entidad.razonSocial, { bold: true, horizontal: 'left' });
-    if (entidad.ruc) escribirCelda('C35', entidad.ruc, { bold: true, horizontal: 'left' });
-    if (entidad.direccion) escribirCelda('C36', entidad.direccion, { bold: true, horizontal: 'left' });
-    if (entidad.ciudad) escribirCelda('B37', entidad.ciudad, { bold: true, horizontal: 'left' });
-    if (entidad.telefono) escribirCelda('H37', entidad.telefono, { bold: true, horizontal: 'left' });
-    if (entidad.celular) escribirCelda('J37', entidad.celular, { bold: true, horizontal: 'left' });
-    if (entidad.correo) escribirCorreoCelda('D38', entidad.correo, { horizontal: 'center' });
-    if (entidad.tipoEntidad) escribirCelda('D39', entidad.tipoEntidad, { bold: true, horizontal: 'center' });
-    if (entidad.campoAmplio) escribirCelda('D40', entidad.campoAmplio, { bold: false, horizontal: 'left' });
-    if (entidad.campoEspecifico) escribirCelda('D41', entidad.campoEspecifico, { bold: false, horizontal: 'left' });
-    escribirCelda('D42', entidad.codigoProyecto || 'N/A', { bold: true, horizontal: 'center' });
-    escribirCelda('H42', entidad.nombreProyecto || 'N/A', { bold: true, horizontal: 'center' });
+    // Seccion 5: Informacion de la institucion (estilo oficial del PDF; alerta roja si falta dato o area)
+    if (esValorVacioOPlaceholder(entidad.razonSocial)) {
+      escribirCeldaAlerta('C34', PLACEHOLDERS_FCP001A.razonSocial, { horizontal: 'left' });
+    } else if (!infoEmpAreaSec5.completo) {
+      escribirCeldaAlerta('C34', `${infoEmpAreaSec5.empresa} - INGRESAR ÁREA`, { horizontal: 'left' });
+    } else {
+      escribirCelda('C34', infoEmpAreaSec5.textoCombinado, { bold: true, horizontal: 'left' });
+    }
+    escribirCampoConPlaceholder('C35', entidad.ruc, 'ruc', { bold: true, horizontal: 'left' });
+    escribirCampoConPlaceholder('C36', entidad.direccion, 'direccion', { bold: true, horizontal: 'left' });
+    escribirCampoConPlaceholder('B37', entidad.ciudad, 'ciudad', { bold: true, horizontal: 'left' });
+    if (esValorVacioOPlaceholder(entidad.telefono) || /^n\/?a$/i.test(String(entidad.telefono || '').trim())) {
+      escribirCeldaAlerta('H37', PLACEHOLDERS_FCP001A.telefonoInst, { horizontal: 'left' });
+    } else {
+      escribirCelda('H37', String(entidad.telefono).trim(), { bold: true, horizontal: 'left' });
+    }
+    if (esValorVacioOPlaceholder(entidad.celular) || /^n\/?a$/i.test(String(entidad.celular || '').trim())) {
+      escribirCeldaAlerta('J37', PLACEHOLDERS_FCP001A.celularInst, { horizontal: 'left' });
+    } else {
+      escribirCelda('J37', String(entidad.celular).trim(), { bold: true, horizontal: 'left' });
+    }
+    escribirCorreoCelda('D38', entidad.correo, { horizontal: 'center', placeholderKey: 'correoInst' });
+    escribirCampoConPlaceholder('D39', entidad.tipoEntidad, 'tipoInstitucion', { bold: true, horizontal: 'center' });
+    escribirCampoConPlaceholder('D40', entidad.campoAmplio, 'campoAmplio', { bold: false, horizontal: 'left' });
+    escribirCampoConPlaceholder('D41', entidad.campoEspecifico, 'campoEspecifico', { bold: false, horizontal: 'left' });
+    escribirCampoConPlaceholder('D42', entidad.codigoProyecto, 'codigoProyecto', { bold: true, horizontal: 'center' });
+    escribirCampoConPlaceholder('H42', entidad.nombreProyecto, 'nombreProyecto', { bold: true, horizontal: 'center' });
 
     // Seccion 6: Informacion de las actividades realizadas (viñetas * y alto ajustado)
     const inyectarCeldaTexto = (
       ref,
       fila,
       texto,
-      { ancho = 138, minAlto = 24, horizontal = 'left', vertical = 'top', bold = false } = {}
+      { ancho = 138, minAlto = 24, horizontal = 'left', vertical = 'top', bold = false, placeholderKey = null } = {}
     ) => {
+      if (placeholderKey && esValorVacioOPlaceholder(texto)) {
+        escribirCeldaAlerta(ref, PLACEHOLDERS_FCP001A[placeholderKey], { vertical, horizontal });
+        worksheet.getRow(fila).height = minAlto;
+        return;
+      }
       if (!texto) return;
       const textoLimpio = limpiarTextoFcp001a(texto);
       escribirCelda(ref, textoLimpio, { vertical, horizontal, bold });
@@ -761,10 +842,13 @@ export const excelService = {
       worksheet.getRow(fila).height = Math.max(minAlto, Math.ceil(lineas * 12.4 + 6));
     };
 
-    inyectarCeldaTexto('A48', 48, contenido.resumenActividades);
-    inyectarCeldaTexto('A50', 50, contenido.contribucionConocimientos);
-    inyectarCeldaTexto('A52', 52, contenido.resultadosAprendizaje);
-    if (contenido.asignaturasMalla) {
+    inyectarCeldaTexto('A48', 48, contenido.resumenActividades, { placeholderKey: 'resumenActividades' });
+    inyectarCeldaTexto('A50', 50, contenido.contribucionConocimientos, { placeholderKey: 'contribucionConocimientos' });
+    inyectarCeldaTexto('A52', 52, contenido.resultadosAprendizaje, { placeholderKey: 'resultadosAprendizaje' });
+    if (esValorVacioOPlaceholder(contenido.asignaturasMalla)) {
+      escribirCeldaAlerta('A54', PLACEHOLDERS_FCP001A.asignaturasMalla, { vertical: 'top', horizontal: 'left' });
+      worksheet.getRow(54).height = 24;
+    } else {
       const { richText, textoPlano } = construirRichTextMateriasFcp001a(contenido.asignaturasMalla);
       const cellA54 = worksheet.getCell('A54');
       cellA54.value = { richText };
@@ -777,27 +861,43 @@ export const excelService = {
     }
 
     // Seccion 7: Informacion adicional (fechas DD/MM/AAAA y estandar de horas)
-    const fechaIniTxt = fechasConv.fechaInicio || formatearFechaDDMMAAAA(aula?.fechaInicio);
-    const fechaFinTxt = fechasConv.fechaFin || formatearFechaDDMMAAAA(aula?.fechaFin);
-    if (fechaIniTxt) {
-      escribirCelda('C58', fechaIniTxt, { bold: true, horizontal: 'center' });
+    const fechaIniNorm = normalizarFechaTolerante(fechasConv.fechaInicio || aula?.fechaInicio);
+    const fechaFinNorm = normalizarFechaTolerante(fechasConv.fechaFin || aula?.fechaFin);
+    if (fechaIniNorm.valida) {
+      escribirCelda('C58', fechaIniNorm.texto, { bold: true, horizontal: 'center' });
+    } else {
+      escribirCeldaAlerta('C58', PLACEHOLDERS_FCP001A.fechaInicioTexto, { horizontal: 'center' });
     }
-    if (fechaFinTxt) {
-      escribirCelda('H58', fechaFinTxt, { bold: true, horizontal: 'center' });
+    if (fechaFinNorm.valida) {
+      escribirCelda('H58', fechaFinNorm.texto, { bold: true, horizontal: 'center' });
+    } else {
+      escribirCeldaAlerta('H58', PLACEHOLDERS_FCP001A.fechaFinTexto, { horizontal: 'center' });
     }
     const horasFinales = formularioPendiente?.totalHoras || aula?.horasRequeridas || 0;
-    escribirCelda('C59', construirTextoSeccion7HorasEstandar(horasFinales, aula?.modalidad), {
+    if (horasFinales > 0) {
+      escribirCelda('C59', construirTextoSeccion7HorasEstandar(horasFinales, aula?.modalidad), {
+        bold: true,
+        horizontal: 'center'
+      });
+    } else {
+      escribirCeldaAlerta('C59', PLACEHOLDERS_FCP001A.horasSolicitadasRaw, { horizontal: 'center' });
+    }
+
+    // Seccion 8: Responsabilidad y consentimiento (H65 Firma permanece vacio)
+    escribirCampoConPlaceholder('B63', declResp.nombresApellidos || nombreSec3, 'nombreResponsabilidad', {
       bold: true,
       horizontal: 'center'
     });
-
-    // Seccion 8: Responsabilidad y consentimiento (H65 Firma permanece vacio)
-    escribirCelda('B63', declResp.nombresApellidos || nombreSec3, { bold: true, horizontal: 'center' });
-    escribirCelda('I63', declResp.cedula || cedulaSec3, { bold: true, horizontal: 'center' });
-    const fechaDeclTxt =
-      declResp.fecha ||
-      formatearFechaDDMMAAAA(formularioPendiente?.fechaDeclaracion || new Date());
-    escribirCelda('B65', fechaDeclTxt, { bold: true, horizontal: 'center' });
+    escribirCampoConPlaceholder('I63', declResp.cedula || cedulaSec3, 'cedulaResponsabilidad', {
+      bold: true,
+      horizontal: 'center'
+    });
+    const fechaDeclNorm = normalizarFechaTolerante(declResp.fecha || formularioPendiente?.fechaDeclaracion);
+    if (fechaDeclNorm.valida) {
+      escribirCelda('B65', fechaDeclNorm.texto, { bold: true, horizontal: 'center' });
+    } else {
+      escribirCeldaAlerta('B65', PLACEHOLDERS_FCP001A.fechaDeclaracionTexto, { horizontal: 'center' });
+    }
 
     // Seccion 9 y 11 azul: Informe del Tutor EPN
     const seg = formularioPendiente?.seguimientoTutor || {};
