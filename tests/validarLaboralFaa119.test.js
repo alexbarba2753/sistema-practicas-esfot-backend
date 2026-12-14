@@ -135,13 +135,16 @@ describe('Validaciones especializadas F_AA_119 Practicas Laborales', () => {
     expect(res.avisosLectura.some((a) => a.includes('Carta de Aceptación'))).toBe(true);
   });
 
-  it('exige validar-formulario antes de entregar expediente laboral y encadena fechaRevisionEntidad', async () => {
+  it('exige IA obligatoria, validar-formulario y maximo 1 error antes de entregar expediente laboral', async () => {
     const mockAula = {
       _id: 'aulaLab1',
-      estudiante: 'est1',
+      estudiante: { _id: 'est1', nombres: 'Juan Carlos', apellidos: 'Perez Lopez', cedula: '1723456784' },
       docenteTutor: 'doc1',
       modalidad: 'laboral',
+      carrera: '(RRA20) Desarrollo de Software',
       horasRequeridas: 240,
+      fechaInicio: new Date('2026-04-01T00:00:00Z'),
+      fechaFin: new Date('2026-05-31T00:00:00Z'),
       expedienteEntregado: false,
       save: jest.fn().mockResolvedValue(true)
     };
@@ -149,23 +152,119 @@ describe('Validaciones especializadas F_AA_119 Practicas Laborales', () => {
       _id: 'formLab1',
       aulaVirtual: 'aulaLab1',
       estado: 'borrador',
+      carrera: '(RRA20) Desarrollo de Software',
+      modalidadEstudio: 'PRESENCIAL',
+      creditosAprobados: 90,
+      totalHoras: 240,
       validadoPorEstudiante: false,
+      datosEstudiante: { nombresApellidos: 'Juan Carlos Perez Lopez', cedula: '1723456784' },
+      declaracionResponsabilidad: { nombresApellidos: 'Juan Carlos Perez Lopez', cedula: '1723456784' },
+      entidadReceptora: {
+        razonSocial: 'TECH SOLUTIONS S.A.',
+        ruc: '1790011223001',
+        direccion: 'Av. Amazonas N34-12',
+        correo: 'info@techsolutions.ec',
+        ciudad: 'Quito',
+        telefono: '022345678',
+        celular: '0998765432',
+        tipoEntidad: 'PRIVADA',
+        responsable: 'Carlos Mendoza',
+        cedulaResponsable: '1710013937',
+        areaAsignada: 'Sistemas',
+        campoAmplio: 'TIC',
+        campoEspecifico: 'TIC'
+      },
+      horarioSemanal: { horasSemanales: 40 },
+      fechasPractica: { fechaInicio: '01/04/2026', fechaFin: '31/05/2026' },
+      contenidoIa: {
+        asignaturasUtilidad: '* Programación (TDSD214)\n - APIs',
+        principalesActividades: '* Se desarrolló backend.',
+        habilidadesAdquiridas: '* Se fortaleció arquitectura.',
+        observacionesTemas: '* Se aplicó Jest.'
+      },
+      evaluacionCualitativa: {
+        asistenciaPuntualidad: 'Excelente',
+        desempeno: 'Excelente',
+        motivacion: 'Excelente',
+        conocimientosDestrezas: 'Excelente'
+      },
       seguimientoTutor: {},
       resolucionComision: {},
       save: jest.fn().mockResolvedValue(true)
     };
 
-    jest.spyOn(AulaVirtual, 'findById').mockResolvedValue(mockAula);
+    jest.spyOn(AulaVirtual, 'findById').mockImplementation(() => {
+      const q = Promise.resolve(mockAula);
+      q.populate = () => q;
+      return q;
+    });
     jest.spyOn(FormularioPendiente, 'findOne').mockResolvedValue(mockForm);
     jest.spyOn(actividadService, 'calcularHorasAula').mockResolvedValue({ horasAprobadas: 240, cumplioRequisito: true });
 
-    await expect(expedienteService.entregarExpediente('aulaLab1', 'est1')).rejects.toMatchObject({
-      statusCode: 400
-    });
+    await expect(expedienteService.entregarExpediente('aulaLab1', 'est1')).rejects.toThrow('borrador con IA');
+
+    mockForm.fechaGeneracionIa = new Date('2026-06-01T00:00:00Z');
+    await expect(expedienteService.entregarExpediente('aulaLab1', 'est1')).rejects.toThrow('validar-formulario');
 
     mockForm.validadoPorEstudiante = true;
+    mockForm.entidadReceptora.telefono = 'N/A';
+    mockForm.entidadReceptora.celular = 'N/A';
+    await expect(expedienteService.entregarExpediente('aulaLab1', 'est1')).rejects.toThrow('máximo permitido: 1');
+
+    mockForm.entidadReceptora.telefono = '022345678';
     const entrega = await expedienteService.entregarExpediente('aulaLab1', 'est1');
     expect(entrega.success).toBe(true);
     expect(mockForm.resolucionComision.fechaRevisionEntidad).toEqual(mockAula.fechaEntregaExpediente);
+  });
+
+  it('permite actualizar observacionesPlan (G74) y observacionesMejora (A88) en F_AA_119 por estudiante y docente', async () => {
+    const mockAula = {
+      _id: 'aulaLab2',
+      estudiante: { _id: 'est1', nombres: 'Juan', apellidos: 'Perez', cedula: '1723456784' },
+      docenteTutor: 'doc1',
+      modalidad: 'laboral',
+      estado: 'abierta',
+      expedienteEntregado: false,
+      save: jest.fn().mockResolvedValue(true)
+    };
+    const mockForm = {
+      _id: 'formLab2',
+      aulaVirtual: 'aulaLab2',
+      tipoAula: 'laboral',
+      modalidad: 'laboral',
+      estado: 'borrador',
+      seguimientoTutor: {},
+      save: jest.fn().mockResolvedValue(true)
+    };
+
+    jest.spyOn(AulaVirtual, 'findById').mockImplementation(() => {
+      const q = Promise.resolve(mockAula);
+      q.populate = () => q;
+      return q;
+    });
+    jest.spyOn(AulaVirtual, 'findOne').mockImplementation(() => {
+      const q = Promise.resolve(mockAula);
+      q.populate = () => q;
+      return q;
+    });
+    jest.spyOn(FormularioPendiente, 'findOne').mockResolvedValue(mockForm);
+
+    const resEst = await expedienteService.actualizarFormularioPendiente('aulaLab2', 'est1', {
+      seguimientoTutor: {
+        observacionesPlan: 'Observación G74 editada por estudiante',
+        observacionesMejora: 'Acción de mejora A88 editada por estudiante'
+      }
+    });
+    expect(resEst.seguimientoTutor.observacionesPlan).toBe('Observación G74 editada por estudiante');
+    expect(resEst.seguimientoTutor.observacionesMejora).toBe('Acción de mejora A88 editada por estudiante');
+
+    const resDoc = await expedienteService.actualizarFormularioPendienteDocente('aulaLab2', 'doc1', {
+      seguimientoTutor: {
+        observacionesPlan: 'Observación G74 actualizada por docente',
+        observacionesMejora: 'Acción de mejora A88 actualizada por docente'
+      }
+    });
+    expect(resDoc.seguimientoTutor.observacionesPlan).toBe('Observación G74 actualizada por docente');
+    expect(resDoc.seguimientoTutor.observacionesMejora).toBe('Acción de mejora A88 actualizada por docente');
   });
 });

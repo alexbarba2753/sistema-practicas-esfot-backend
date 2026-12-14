@@ -20,7 +20,9 @@ import { esObjectIdValido } from '../../domain/utils/validadoresEntrada.js';
 import { formatearFormularioDto } from '../dtos/index.js';
 import {
   construirObservacionComisionEstandar,
+  construirTextoSeccion4Estandar,
   construirTextoSeccion7HorasEstandar,
+  extraerEmpresaYArea,
   extraerNumeroHorasTexto,
   formatearFechaDDMMAAAA,
   parsearFechaDDMMAAAA,
@@ -137,7 +139,34 @@ function aplicarCamposPorTipoAula(formulario, esConvalidacion, datos, aula = nul
           filtrado[campo] = String(datos.entidadReceptora[campo]).trim();
         }
       }
-      formulario.entidadReceptora = { ...actual, ...filtrado };
+      const combinado = { ...actual, ...filtrado };
+      const infoEmpArea = extraerEmpresaYArea(combinado.razonSocial || '', combinado.areaAsignada || '');
+      if (infoEmpArea.completo) {
+        combinado.razonSocial = infoEmpArea.textoCombinado;
+        combinado.areaAsignada = infoEmpArea.area;
+      } else if (filtrado.razonSocial !== undefined && filtrado.areaAsignada === undefined) {
+        combinado.areaAsignada = infoEmpArea.area || '';
+      }
+      formulario.entidadReceptora = combinado;
+
+      if (
+        datos.documentacionSoporte === undefined &&
+        (filtrado.razonSocial !== undefined || filtrado.areaAsignada !== undefined) &&
+        /^certificado\s+de\s+/i.test(String(formulario.documentacionSoporte || '').trim())
+      ) {
+        const horasCert =
+          formulario.horasCertificado ||
+          aula?.certificadoPdf?.horasDetectadas ||
+          formulario.totalHoras ||
+          aula?.horasRequeridas;
+        formulario.documentacionSoporte = construirTextoSeccion4Estandar({
+          modalidad: aula?.modalidad || formulario.modalidad,
+          empresa: combinado.razonSocial,
+          area: combinado.areaAsignada,
+          tituloCertificado: formulario.tituloCertificado,
+          horasCertificado: horasCert
+        });
+      }
     }
 
     const totalH = datos.totalHoras ?? datos.horasSolicitadas ?? datos.fechasConvalidacion?.horasSolicitadas;
@@ -334,20 +363,92 @@ function aplicarCamposPorTipoAula(formulario, esConvalidacion, datos, aula = nul
     formulario.contenidoIa = { ...actualIa, ...iaFiltrado };
   }
 
-  if (datos.seguimientoTutor) {
+  const segInput = datos.seguimientoTutor || {};
+  const tieneCambioSeg =
+    Boolean(datos.seguimientoTutor) ||
+    datos.observacionesPlan !== undefined ||
+    datos.observacionesMejora !== undefined ||
+    datos.novedades !== undefined ||
+    datos.conformidadPlan !== undefined;
+
+  if (tieneCambioSeg) {
     const actualSeg = typeof formulario.seguimientoTutor?.toObject === 'function'
       ? formulario.seguimientoTutor.toObject()
       : (formulario.seguimientoTutor || {});
     const nuevoSeg = { ...actualSeg };
-    if (datos.seguimientoTutor.nombreTutor !== undefined) {
-      nuevoSeg.nombreTutor = String(datos.seguimientoTutor.nombreTutor).trim();
+    if (segInput.nombreTutor !== undefined) {
+      nuevoSeg.nombreTutor = String(segInput.nombreTutor).trim();
     }
-    if (datos.seguimientoTutor.cedulaTutor !== undefined) {
-      nuevoSeg.cedulaTutor = String(datos.seguimientoTutor.cedulaTutor).trim();
+    if (segInput.cedulaTutor !== undefined) {
+      nuevoSeg.cedulaTutor = String(segInput.cedulaTutor).trim();
     }
-    if (datos.seguimientoTutor.fechaRevisionTutor !== undefined) {
-      nuevoSeg.fechaRevisionTutor = parsearFechaDDMMAAAA(
-        datos.seguimientoTutor.fechaRevisionTutor,
+    if (segInput.unidadAcademica !== undefined) {
+      nuevoSeg.unidadAcademica = String(segInput.unidadAcademica).trim();
+    }
+    const confPlan = segInput.conformidadPlan ?? datos.conformidadPlan;
+    if (confPlan !== undefined) {
+      nuevoSeg.conformidadPlan = Boolean(confPlan);
+    }
+    const obsPlan = segInput.observacionesPlan ?? datos.observacionesPlan;
+    if (obsPlan !== undefined) {
+      nuevoSeg.observacionesPlan = String(obsPlan).trim();
+    }
+    const nov = segInput.novedades ?? datos.novedades;
+    if (nov !== undefined) {
+      nuevoSeg.novedades = String(nov).trim();
+    }
+    const obsMejora = segInput.observacionesMejora ?? datos.observacionesMejora;
+    if (obsMejora !== undefined) {
+      nuevoSeg.observacionesMejora = String(obsMejora).trim();
+    }
+    if (Array.isArray(segInput.actividadesSeguimiento)) {
+      nuevoSeg.actividadesSeguimiento = segInput.actividadesSeguimiento.map((item, idx) => ({
+        actividad: String(item.actividad || '').trim(),
+        fecha: item.fecha
+          ? parsearFechaFlexibleEstricto(item.fecha, `actividadesSeguimiento[${idx}].fecha`).date
+          : new Date(),
+        resultados: String(item.resultados || '').trim()
+      }));
+    }
+    if (segInput.evaluacionCualitativaTutor) {
+      const actualEvalT =
+        typeof actualSeg.evaluacionCualitativaTutor?.toObject === 'function'
+          ? actualSeg.evaluacionCualitativaTutor.toObject()
+          : (actualSeg.evaluacionCualitativaTutor || {});
+      nuevoSeg.evaluacionCualitativaTutor = {
+        ...actualEvalT,
+        ...(segInput.evaluacionCualitativaTutor.recomiendaEntidad !== undefined && {
+          recomiendaEntidad: Boolean(segInput.evaluacionCualitativaTutor.recomiendaEntidad)
+        }),
+        ...(segInput.evaluacionCualitativaTutor.aportaPerfilEgreso !== undefined && {
+          aportaPerfilEgreso: Boolean(segInput.evaluacionCualitativaTutor.aportaPerfilEgreso)
+        }),
+        ...(segInput.evaluacionCualitativaTutor.recomiendaAprobacion !== undefined && {
+          recomiendaAprobacion: Boolean(segInput.evaluacionCualitativaTutor.recomiendaAprobacion)
+        })
+      };
+    }
+    if (segInput.observacionesEvaluacionTutor) {
+      const actualObsEval =
+        typeof actualSeg.observacionesEvaluacionTutor?.toObject === 'function'
+          ? actualSeg.observacionesEvaluacionTutor.toObject()
+          : (actualSeg.observacionesEvaluacionTutor || {});
+      nuevoSeg.observacionesEvaluacionTutor = {
+        ...actualObsEval,
+        ...(segInput.observacionesEvaluacionTutor.recomiendaEntidad !== undefined && {
+          recomiendaEntidad: String(segInput.observacionesEvaluacionTutor.recomiendaEntidad).trim()
+        }),
+        ...(segInput.observacionesEvaluacionTutor.aportaPerfilEgreso !== undefined && {
+          aportaPerfilEgreso: String(segInput.observacionesEvaluacionTutor.aportaPerfilEgreso).trim()
+        }),
+        ...(segInput.observacionesEvaluacionTutor.recomiendaAprobacion !== undefined && {
+          recomiendaAprobacion: String(segInput.observacionesEvaluacionTutor.recomiendaAprobacion).trim()
+        })
+      };
+    }
+    if (segInput.fechaRevisionTutor !== undefined) {
+      nuevoSeg.fechaRevisionTutor = parsearFechaFlexibleEstricto(
+        segInput.fechaRevisionTutor,
         'fechaRevisionTutor'
       ).date;
     }
@@ -793,7 +894,10 @@ export const expedienteService = {
 
   // Entrega formal del expediente completo de practicas o convalidacion al docente tutor
   async entregarExpediente(aulaId, estudianteId) {
-    const { aula, esConvalidacion } = await buscarAulaPorId(aulaId);
+    const { aula, esConvalidacion } = await buscarAulaPorId(aulaId, {
+      populateEstudiante: true,
+      populateDocente: true
+    });
     if (!aula) throw errorHttp('Aula virtual no encontrada', 404);
 
     const estIdAula = aula.estudiante?._id ? aula.estudiante._id.toString() : aula.estudiante?.toString();
@@ -806,15 +910,48 @@ export const expedienteService = {
     }
 
     const formPendiente = await FormularioPendiente.findOne({ aulaVirtual: aulaId });
+    const estudianteDb = aula.estudiante && typeof aula.estudiante === 'object' ? aula.estudiante : null;
+
     if (esConvalidacion) {
       if (!formPendiente) {
         throw errorHttp('No se encontro el formulario FCP-001A pendiente para esta convalidacion', 400);
+      }
+      if (!formPendiente.fechaGeneracionIa) {
+        throw errorHttp(
+          'Debe ejecutar obligatoriamente la mejora con IA del formulario antes de entregar el expediente al docente',
+          400
+        );
       }
       if (!formPendiente.validadoPorEstudiante) {
         throw errorHttp(
           'Debe ejecutar al menos una vez la validacion del formulario (validar-formulario) antes de entregar el expediente al docente',
           400
         );
+      }
+
+      const textoCertificado = aula.certificadoPdf?.textoExtraido || '';
+      const certificadoAnalisis = textoCertificado
+        ? documentParserService.analizarCertificadoConvalidacion(textoCertificado)
+        : null;
+      const validacionActual = validarFormularioConvalidacionCompleto({
+        formulario: formPendiente,
+        aula,
+        estudianteDb,
+        certificadoAnalisis,
+        textoCertificado
+      });
+
+      if (validacionActual.totalErrores > 1) {
+        const err = errorHttp(
+          `No se puede entregar el expediente: existen ${validacionActual.totalErrores} errores en el formulario (máximo permitido: 1). Corrija los errores y vuelva a validar.`,
+          400
+        );
+        err.detalles = {
+          totalErrores: validacionActual.totalErrores,
+          erroresPorSeccion: validacionActual.erroresPorSeccion,
+          advertencias: validacionActual.advertencias
+        };
+        throw err;
       }
     } else {
       const resumen = await actividadService.calcularHorasAula(aulaId);
@@ -824,11 +961,51 @@ export const expedienteService = {
           400
         );
       }
-      if (formPendiente && !formPendiente.validadoPorEstudiante) {
-        throw errorHttp(
-          'Debe ejecutar al menos una vez la validacion del formulario (validar-formulario) antes de entregar el expediente al docente',
-          400
-        );
+      if (formPendiente) {
+        if (!formPendiente.fechaGeneracionIa) {
+          throw errorHttp(
+            'Debe ejecutar obligatoriamente la generacion del borrador con IA antes de entregar el expediente al docente',
+            400
+          );
+        }
+        if (!formPendiente.validadoPorEstudiante) {
+          throw errorHttp(
+            'Debe ejecutar al menos una vez la validacion del formulario (validar-formulario) antes de entregar el expediente al docente',
+            400
+          );
+        }
+
+        let textoCarta = aula.documentosIniciales?.cartaAceptacion?.textoExtraido || '';
+        let textoSolicitud = aula.documentosIniciales?.solicitudPracticas?.textoExtraido || '';
+        if (!textoCarta && !textoSolicitud && aula.documentoInicial?.textoExtraido) {
+          const partes = aula.documentoInicial.textoExtraido.split(/\n*---\s*SOLICITUD\s*---\n*/i);
+          textoCarta = partes[0] || '';
+          textoSolicitud = partes[1] || '';
+        }
+        const evaluacionDocumentos =
+          textoCarta || textoSolicitud
+            ? documentParserService.evaluarDocumentosLaborales(textoCarta, textoSolicitud, estudianteDb)
+            : null;
+        const validacionActual = validarFormularioLaboralCompleto({
+          formulario: formPendiente,
+          aula,
+          estudianteDb,
+          resumenHoras: resumen,
+          evaluacionDocumentos
+        });
+
+        if (validacionActual.totalErrores > 1) {
+          const err = errorHttp(
+            `No se puede entregar el expediente: existen ${validacionActual.totalErrores} errores en el formulario (máximo permitido: 1). Corrija los errores y vuelva a validar.`,
+            400
+          );
+          err.detalles = {
+            totalErrores: validacionActual.totalErrores,
+            erroresPorSeccion: validacionActual.erroresPorSeccion,
+            advertencias: validacionActual.advertencias
+          };
+          throw err;
+        }
       }
     }
 

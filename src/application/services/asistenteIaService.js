@@ -265,7 +265,7 @@ export const asistenteIaService = {
             {
               role: 'system',
               content:
-                'Eres un redactor académico técnico de la ESFOT (Escuela Politécnica Nacional) que redacta el informe EN PRIMERA PERSONA DEL SINGULAR (como si fueras el propio estudiante: "realicé", "desarrollé", "apliqué", "fortalecí", "tuve que investigar"). Devuelves EXCLUSIVAMENTE un objeto JSON válido con las claves exactas: "asignaturasUtilidad", "principalesActividades", "habilidadesAdquiridas", "observacionesTemas". Redactas en español formal académico, sintetizando y enriqueciendo técnicamente el contenido sin copiar literalmente las entradas de la bitácora, usando únicamente asignaturas reales de la malla provista y colocando cada viñeta en su propia línea.'
+                'Eres un redactor académico técnico de la ESFOT (Escuela Politécnica Nacional) que redacta el informe EXCLUSIVAMENTE EN TERCERA PERSONA / VOZ IMPERSONAL ACADÉMICA (ej.: "Se realizó...", "Se desarrolló...", "Se aplicaron...", "Se fortalecieron...", "Se investigó..."; PROHIBIDO usar primera persona como "realicé", "aprendí", "hice", "tuve", "apliqué", "mi"). Devuelves EXCLUSIVAMENTE un objeto JSON válido con las claves exactas: "asignaturasUtilidad", "principalesActividades", "habilidadesAdquiridas", "observacionesTemas". Redactas en español formal académico, sintetizando y enriqueciendo técnicamente el contenido sin copiar literalmente las entradas de la bitácora, usando únicamente asignaturas reales de la malla provista y colocando cada viñeta en su propia línea.'
             },
             {
               role: 'user',
@@ -279,7 +279,7 @@ ${contextoMalla || 'No disponible'}
 Bitácora completa de actividades registradas por el estudiante:
 ${bitacoraTexto.slice(0, 8000)}
 
-Genera el JSON siguiendo estas reglas estrictas (TODO redactado en PRIMERA PERSONA DEL SINGULAR, nunca en tercera persona):
+Genera el JSON siguiendo estas reglas estrictas (TODO redactado en TERCERA PERSONA / VOZ IMPERSONAL, nunca en primera persona como "hice" o "aprendí"):
 1. "asignaturasUtilidad": Analiza TODAS las actividades de la bitácora y selecciona de la Malla Curricular oficial provista todas las asignaturas profesionales pertinentes a lo ejecutado (idealmente entre 3 y 6 asignaturas).
    - PROHIBIDO incluir asignaturas de titulación o examen complexivo (como "Diseño de Trabajo de Integración Curricular", "Preparación Examen Complexivo", "Trabajo de Integración Curricular" o "Examen de Carácter Complexivo").
    - Formato EXACTO OBLIGATORIO de DOS LÍNEAS por cada asignatura:
@@ -290,9 +290,9 @@ Genera el JSON siguiendo estas reglas estrictas (TODO redactado en PRIMERA PERSO
       - Diseño de esquemas, consultas y administración de información institucional.
      * Redes de Computadores (TDSD243):
       - Configuración básica de equipos y solución de conectividad.
-2. "principalesActividades": Sintetiza y agrupa todas las actividades de la bitácora en 4 a 6 viñetas técnicas concretas en PRIMERA PERSONA usando EXCLUSIVAMENTE el formato de viñeta "* " (asterisco y espacio) al inicio de cada línea, separadas por "\\n".
-3. "habilidadesAdquiridas": Redacta entre 3 y 5 viñetas concretas en PRIMERA PERSONA sobre las habilidades, destrezas y conocimientos técnicos adquiridos durante la práctica, usando EXCLUSIVAMENTE el formato "* " al inicio de cada línea, separadas por "\\n".
-4. "observacionesTemas": Redacta 1 o 2 viñetas en PRIMERA PERSONA empezando con "* " sobre herramientas, estándares o temáticas adicionales que debí investigar de forma autónoma o desempeño observado durante la práctica.`
+2. "principalesActividades": Sintetiza y agrupa todas las actividades de la bitácora en 4 a 6 viñetas técnicas concretas en TERCERA PERSONA / VOZ IMPERSONAL (ej.: "* Se implementó...", "* Se efectuó...") usando EXCLUSIVAMENTE el formato de viñeta "* " (asterisco y espacio) al inicio de cada línea, separadas por "\\n".
+3. "habilidadesAdquiridas": Redacta entre 3 y 5 viñetas concretas en TERCERA PERSONA / VOZ IMPERSONAL (ej.: "* Se fortalecieron competencias en...", "* Se adquirió destreza en...") sobre las habilidades, destrezas y conocimientos técnicos adquiridos durante la práctica, usando EXCLUSIVAMENTE el formato "* " al inicio de cada línea, separadas por "\\n".
+4. "observacionesTemas": Redacta 1 o 2 viñetas en TERCERA PERSONA / VOZ IMPERSONAL empezando con "* " sobre herramientas, estándares o temáticas adicionales que se investigaron o aplicaron durante la práctica.`
             }
           ],
           temperature: 0.4,
@@ -409,7 +409,7 @@ Genera el JSON siguiendo estas reglas estrictas (TODO redactado en PRIMERA PERSO
           {
             role: 'system',
             content:
-              'Eres un asesor académico oficial de la ESFOT (Escuela Politécnica Nacional) que redacta el informe EN PRIMERA PERSONA DEL SINGULAR (como si fueras el propio estudiante: "realicé", "brindé apoyo", "apliqué", "fortalecí", "durante mi servicio/práctica"; NUNCA escribas en tercera persona como "el estudiante efectuó"). Tu tarea es corregir cualquier falta ortográfica, gramatical o de concordancia del borrador y transformar la Sección 6 del formulario FCP-001A en una redacción técnica, formal, amplia y bien estructurada en español académico, integrando lo escrito por el estudiante, la información real del certificado PDF (en español o inglés) y la malla curricular oficial. Devuelve EXCLUSIVAMENTE un objeto JSON válido con las claves exactas: "tituloCertificado", "resumenActividades", "contribucionConocimientos", "resultadosAprendizaje", "asignaturasMalla". No inventes instituciones, horas ni fechas distintas a las provistas y coloca cada viñeta en su propia línea separada por "\\n".'
+              'Eres un asesor académico oficial de la ESFOT (Escuela Politécnica Nacional) que redacta el informe EXCLUSIVAMENTE EN TERCERA PERSONA / VOZ IMPERSONAL ACADÉMICA (ej.: "Se brindó apoyo...", "Se realizaron...", "Se aplicaron...", "Se fortalecieron..."; PROHIBIDO escribir en primera persona como "realicé", "aprendí", "hice", "mi práctica"). Tu tarea es corregir cualquier falta ortográfica, gramatical o de concordancia del borrador y transformar la Sección 6 del formulario FCP-001A en una redacción técnica, formal, amplia y bien estructurada en español académico, integrando lo escrito por el estudiante, la información real del certificado PDF (en español o inglés) y la malla curricular oficial. Devuelve EXCLUSIVAMENTE un objeto JSON válido con las claves exactas: "tituloCertificado", "resumenActividades", "contribucionConocimientos", "resultadosAprendizaje", "asignaturasMalla". No inventes instituciones, horas ni fechas distintas a las provistas y coloca cada viñeta en su propia línea separada por "\\n".'
           },
           {
             role: 'user',
@@ -430,11 +430,11 @@ Campos actuales de la Sección 6 ingresados por el estudiante (pueden contener e
 Malla Curricular oficial (Fuente RAG):
 ${contextoMalla || 'No disponible'}
 
-Instrucciones estrictas para el JSON (TODO redactado en PRIMERA PERSONA DEL SINGULAR, nunca menciones "el estudiante"):
+Instrucciones estrictas para el JSON (TODO redactado en TERCERA PERSONA / VOZ IMPERSONAL, nunca en primera persona como "hice" o "aprendí"):
 1. "tituloCertificado": Extrae del texto del certificado PDF el título o nombre exacto del curso, programa o actividad certificada (en su idioma original español o inglés, o traducido brevemente al español si ayuda a la claridad). Si el certificado no menciona un título explícito, redacta un título corto y preciso acorde a las actividades ejecutadas.
-2. "resumenActividades": Corrige errores y amplía sustancialmente EN PRIMERA PERSONA (110 a 170 palabras) en 3 a 5 viñetas detalladas en líneas separadas por "\\n", empezando cada viñeta con "* " que expliquen con rigor técnico/operativo cada actividad que ejecuté según el borrador y el certificado PDF (sin copiar textualmente).
-3. "contribucionConocimientos": Corrige errores y redacta 1 a 3 viñetas amplias, argumentadas y formales EN PRIMERA PERSONA (90 a 140 palabras), empezando cada línea con "* ", explicando cómo estas actividades contribuyeron a mi formación y al perfil de egreso de mi carrera.
-4. "resultadosAprendizaje": Corrige errores y desarrolla 2 a 4 viñetas claras y estructuradas EN PRIMERA PERSONA (80 a 130 palabras) en líneas separadas por "\\n", empezando cada línea con "* ", que detallen los resultados de aprendizaje específicos del perfil de egreso que alcancé o reforcé.
+2. "resumenActividades": Corrige errores y amplía sustancialmente EN TERCERA PERSONA / VOZ IMPERSONAL (110 a 170 palabras) en 3 a 5 viñetas detalladas en líneas separadas por "\\n", empezando cada viñeta con "* " (ej.: "* Se brindó apoyo en...", "* Se ejecutaron actividades de...") que expliquen con rigor técnico/operativo cada actividad ejecutada según el borrador y el certificado PDF (sin copiar textualmente).
+3. "contribucionConocimientos": Corrige errores y redacta 1 a 3 viñetas amplias, argumentadas y formales EN TERCERA PERSONA / VOZ IMPERSONAL (90 a 140 palabras), empezando cada línea con "* ", explicando cómo estas actividades contribuyeron a la formación profesional y al perfil de egreso de la carrera.
+4. "resultadosAprendizaje": Corrige errores y desarrolla 2 a 4 viñetas claras y estructuradas EN TERCERA PERSONA / VOZ IMPERSONAL (80 a 130 palabras) en líneas separadas por "\\n", empezando cada línea con "* ", que detallen los resultados de aprendizaje específicos del perfil de egreso alcanzados o reforzados.
 5. "asignaturasMalla": Lee las actividades y el borrador, y selecciona entre 3 y 5 asignaturas reales de la Malla Curricular oficial provista (con su nombre y código exactos entre paréntesis). Para cada asignatura usa EXACTAMENTE DOS LÍNEAS separadas por "\\n": primero la asignatura con asterisco "* Nombre exacto (CÓDIGO)" y en la línea inmediatamente siguiente las temáticas aplicadas empezando con " - Temáticas concretas aplicadas". Ejemplo exacto:
 * Introducción a las TICS (ICOD142)
  - Ofimática, hojas de cálculo y gestión de información digital
@@ -504,6 +504,10 @@ PROHIBIDO incluir asignaturas de Trabajo de Integración Curricular o Examen Com
       formulario.entidadReceptora?.razonSocial ||
       aula.datosInstitucion?.razonSocial ||
       'Institución Formadora';
+    const areaSec5 =
+      formulario.entidadReceptora?.areaAsignada ||
+      aula.datosInstitucion?.areaAsignada ||
+      '';
     const horasCert =
       aula.certificadoPdf?.horasDetectadas ||
       formulario.horasCertificado ||
@@ -512,7 +516,8 @@ PROHIBIDO incluir asignaturas de Trabajo de Integración Curricular o Examen Com
 
     formulario.documentacionSoporte = construirTextoSeccion4Estandar({
       modalidad: aula.modalidad,
-      areaOEmpresa,
+      empresa: areaOEmpresa,
+      area: areaSec5,
       tituloCertificado: tituloCertificado || formulario.tituloCertificado || 'Certificado de Actividades',
       horasCertificado: horasCert
     });
