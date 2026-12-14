@@ -308,10 +308,13 @@ export const emailAdapter = {
     modalidad,
     carrera,
     nombreAula,
-    periodo
+    periodo,
+    camposPendientes = []
   }) {
     const etiquetaModalidad = etiquetaModalidadLegible(modalidad);
     const asunto = `Asignación de ${tipoFormulario} - Sistema de Prácticas ESFOT`;
+    const pendientes = Array.isArray(camposPendientes) ? camposPendientes.filter(Boolean) : [];
+    const tienePendientes = pendientes.length > 0;
 
     const textoPlano = [
       'Escuela Politécnica Nacional - ESFOT',
@@ -321,11 +324,25 @@ export const emailAdapter = {
       `Le informamos que al estudiante ${nombreEstudiante} se le ha asignado el docente tutor ${nombreDocente} para el proceso de ${tipoFormulario} (${etiquetaModalidad}).`,
       `Carrera: ${carrera || 'Desarrollo de Software'}`,
       periodo ? `Periodo: ${periodo}` : '',
+      tienePendientes ? '' : '',
+      tienePendientes
+        ? 'AVISO IMPORTANTE: El formulario cargado contiene campos vacíos o fechas con formato pendiente que fueron marcados con placeholders. El estudiante debe ingresar a la plataforma para completarlos y corregirlos antes de entregar el expediente al docente tutor.'
+        : '',
       '',
       'Ya pueden ingresar al sistema para continuar con las actividades correspondientes.'
     ]
       .filter(Boolean)
       .join('\n');
+
+    const bloqueAvisoPendientes = tienePendientes
+      ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color: #fef2f2; border-left: 4px solid #dc2626; border-radius: 4px; margin-bottom: 22px;">
+          <tr>
+            <td style="padding: 12px 16px; font-size: 13px; line-height: 1.5; color: #991b1b;">
+              <strong>Aviso de campos pendientes:</strong> Se detectaron campos vacíos o fechas con formato pendiente en el formulario cargado. El estudiante debe completar y corregir estos campos en la plataforma (y ejecutar la validación) antes de entregar el expediente al docente tutor.
+            </td>
+          </tr>
+        </table>`
+      : '';
 
     const contenido = `
       <!DOCTYPE html>
@@ -393,6 +410,7 @@ export const emailAdapter = {
                         <td style="padding: 10px 14px; font-size: 13px; color: #1f2937; border-top: 1px solid #e5e7eb;">${periodo || 'Vigente'}</td>
                       </tr>
                     </table>
+                    ${bloqueAvisoPendientes}
                     <p style="margin: 0; font-size: 13px; line-height: 1.5; color: #6b7280;">
                       Ya pueden ingresar a la plataforma para realizar las revisiones, validaciones y registros correspondientes.
                     </p>

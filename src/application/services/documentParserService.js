@@ -5,9 +5,13 @@ import { errorHttp } from '../../domain/utils/errorHttp.js';
 import {
   CELDAS_SECCION1Y2_COMUNITARIO,
   CELDAS_SECCION1Y2_LABORAL,
+  PLACEHOLDERS_FCP001A,
+  esValorVacioOPlaceholder,
+  extraerEmpresaYArea,
   extraerNumeroHorasTexto,
   formatearFechaDDMMAAAA,
   normalizarCedula,
+  normalizarFechaTolerante,
   normalizarSinTildes,
   validarCamposAmarillosLlenos
 } from '../../domain/utils/validarConvalidacionFcp001a.js';
@@ -82,20 +86,18 @@ function obtenerTextoCelda(worksheet, ref) {
 
 function parsearFechaCelda(worksheet, ref) {
   const cell = worksheet.getCell(ref);
-  if (!cell || cell.value === null || cell.value === undefined) return null;
+  if (!cell || cell.value === null || cell.value === undefined) {
+    return { valida: false, date: null, texto: 'DD/MM/AAAA', motivo: 'vacio' };
+  }
   const val = cell.value;
   if (val instanceof Date && !isNaN(val.getTime())) {
-    return val;
+    return normalizarFechaTolerante(val);
   }
   if (typeof val === 'object' && val.result instanceof Date && !isNaN(val.result.getTime())) {
-    return val.result;
+    return normalizarFechaTolerante(val.result);
   }
   const texto = obtenerTextoCelda(worksheet, ref);
-  if (!texto || /^dd\/mm\/aaaa$/i.test(texto)) return null;
-  const parsed = parsearFechaIndividual(texto);
-  if (parsed) return parsed;
-  const fallback = new Date(texto);
-  return isNaN(fallback.getTime()) ? null : fallback;
+  return normalizarFechaTolerante(texto);
 }
 
 async function aplicarOcrPdf(parser, maxPaginas = 4) {
@@ -856,12 +858,12 @@ export const documentParserService = {
     const asignaturasMalla = obtenerTextoCelda(worksheet, 'A54');
 
     // Seccion 7: Informacion adicional
-    const fechaInicio = parsearFechaCelda(worksheet, 'C58');
-    const fechaFin = parsearFechaCelda(worksheet, 'H58');
-    const fechaInicioRaw = obtenerTextoCelda(worksheet, 'C58');
-    const fechaFinRaw = obtenerTextoCelda(worksheet, 'H58');
-    const fechaInicioTexto = fechaInicio ? formatearFechaDDMMAAAA(fechaInicio) : fechaInicioRaw;
-    const fechaFinTexto = fechaFin ? formatearFechaDDMMAAAA(fechaFin) : fechaFinRaw;
+    const resFechaInicio = parsearFechaCelda(worksheet, 'C58');
+    const resFechaFin = parsearFechaCelda(worksheet, 'H58');
+    const fechaInicio = resFechaInicio.valida ? resFechaInicio.date : null;
+    const fechaFin = resFechaFin.valida ? resFechaFin.date : null;
+    const fechaInicioTexto = resFechaInicio.texto;
+    const fechaFinTexto = resFechaFin.texto;
     const horasSolicitadasRaw = obtenerTextoCelda(worksheet, 'C59') || obtenerTextoCelda(worksheet, 'F74');
     const horasSolicitadas = extraerNumeroHorasTexto(horasSolicitadasRaw);
 
@@ -869,11 +871,14 @@ export const documentParserService = {
     const nombreResponsabilidad = obtenerTextoCelda(worksheet, 'B63');
     const cedulaResponsabilidadRaw = obtenerTextoCelda(worksheet, 'I63');
     const cedulaResponsabilidad = normalizarCedula(cedulaResponsabilidadRaw);
-    const fechaDeclaracion = parsearFechaCelda(worksheet, 'B65');
-    const fechaDeclaracionRaw = obtenerTextoCelda(worksheet, 'B65');
-    const fechaDeclaracionTexto = fechaDeclaracion ? formatearFechaDDMMAAAA(fechaDeclaracion) : fechaDeclaracionRaw;
+    const resFechaDecl = parsearFechaCelda(worksheet, 'B65');
+    const fechaDeclaracion = resFechaDecl.valida ? resFechaDecl.date : null;
+    const fechaDeclaracionTexto = resFechaDecl.texto;
 
-    const validacionAmarillos = validarCamposAmarillosLlenos({
+    const conPlaceholder = (valor, key) =>
+      esValorVacioOPlaceholder(valor) ? PLACEHOLDERS_FCP001A[key] : String(valor).trim();
+
+    const datosCrudos = {
       carrera,
       estudianteNombre,
       cedula: cedulaRaw,
@@ -903,52 +908,66 @@ export const documentParserService = {
       nombreResponsabilidad,
       cedulaResponsabilidad: cedulaResponsabilidadRaw,
       fechaDeclaracionTexto
-    });
+    };
 
-    if (!validacionAmarillos.completo) {
-      const err = errorHttp(validacionAmarillos.mensajeFormateado, 400);
-      err.detalles = { faltantesPorSeccion: validacionAmarillos.faltantesPorSeccion };
-      throw err;
+    const validacionAmarillos = validarCamposAmarillosLlenos(datosCrudos);
+    const camposPendientes = [];
+    for (const grupo of validacionAmarillos.faltantesPorSeccion) {
+      for (const c of grupo.campos) {
+        camposPendientes.push(`${grupo.seccion} - ${c.etiqueta} (${c.celda})`);
+      }
+    }
+
+    const infoEmpresaArea = extraerEmpresaYArea(razonSocial, '');
+    if (!esValorVacioOPlaceholder(razonSocial) && !infoEmpresaArea.completo) {
+      camposPendientes.push(
+        'Sección 5 - INFORMACIÓN DE LA INSTITUCIÓN - Razón Social requiere Empresa y Área en formato "Empresa - Área" (C34)'
+      );
     }
 
     return {
       success: true,
-      carrera,
+      carrera: esValorVacioOPlaceholder(carrera) ? '' : carrera,
       seccion1y2Marcas,
-      estudianteNombre,
-      cedula: cedula || cedulaRaw,
-      cedulaRaw,
-      correo,
-      telefonoEstudiante,
-      celularEstudiante,
-      documentacionSoporte,
-      razonSocial,
-      ruc,
-      direccion,
-      ciudad,
-      telefonoInst,
-      celularInst,
-      correoInst,
-      tipoInstitucion,
-      campoAmplio,
-      campoEspecifico,
-      codigoProyecto,
-      nombreProyecto,
-      resumenActividades,
-      contribucionConocimientos,
-      resultadosAprendizaje,
-      asignaturasMalla,
+      estudianteNombre: conPlaceholder(estudianteNombre, 'estudianteNombre'),
+      cedula: esValorVacioOPlaceholder(cedulaRaw) ? PLACEHOLDERS_FCP001A.cedula : (cedula || cedulaRaw),
+      cedulaRaw: conPlaceholder(cedulaRaw, 'cedula'),
+      correo: conPlaceholder(correo, 'correo'),
+      telefonoEstudiante: conPlaceholder(telefonoEstudiante, 'telefonoEstudiante'),
+      celularEstudiante: conPlaceholder(celularEstudiante, 'celularEstudiante'),
+      documentacionSoporte: conPlaceholder(documentacionSoporte, 'documentacionSoporte'),
+      razonSocial: conPlaceholder(razonSocial, 'razonSocial'),
+      areaAsignada: infoEmpresaArea.area || '',
+      ruc: conPlaceholder(ruc, 'ruc'),
+      direccion: conPlaceholder(direccion, 'direccion'),
+      ciudad: conPlaceholder(ciudad, 'ciudad'),
+      telefonoInst: conPlaceholder(telefonoInst, 'telefonoInst'),
+      celularInst: conPlaceholder(celularInst, 'celularInst'),
+      correoInst: conPlaceholder(correoInst, 'correoInst'),
+      tipoInstitucion: conPlaceholder(tipoInstitucion, 'tipoInstitucion'),
+      campoAmplio: conPlaceholder(campoAmplio, 'campoAmplio'),
+      campoEspecifico: conPlaceholder(campoEspecifico, 'campoEspecifico'),
+      codigoProyecto: conPlaceholder(codigoProyecto, 'codigoProyecto'),
+      nombreProyecto: conPlaceholder(nombreProyecto, 'nombreProyecto'),
+      resumenActividades: conPlaceholder(resumenActividades, 'resumenActividades'),
+      contribucionConocimientos: conPlaceholder(contribucionConocimientos, 'contribucionConocimientos'),
+      resultadosAprendizaje: conPlaceholder(resultadosAprendizaje, 'resultadosAprendizaje'),
+      asignaturasMalla: conPlaceholder(asignaturasMalla, 'asignaturasMalla'),
       fechaInicio,
       fechaFin,
       fechaInicioTexto,
       fechaFinTexto,
-      horasSolicitadasRaw,
-      horasSolicitadas,
-      nombreResponsabilidad,
-      cedulaResponsabilidad: cedulaResponsabilidad || cedulaResponsabilidadRaw,
-      cedulaResponsabilidadRaw,
+      horasSolicitadasRaw: conPlaceholder(horasSolicitadasRaw, 'horasSolicitadasRaw'),
+      horasSolicitadas: Number.isFinite(horasSolicitadas) && horasSolicitadas > 0 ? horasSolicitadas : 0,
+      nombreResponsabilidad: conPlaceholder(nombreResponsabilidad, 'nombreResponsabilidad'),
+      cedulaResponsabilidad: esValorVacioOPlaceholder(cedulaResponsabilidadRaw)
+        ? PLACEHOLDERS_FCP001A.cedulaResponsabilidad
+        : (cedulaResponsabilidad || cedulaResponsabilidadRaw),
+      cedulaResponsabilidadRaw: conPlaceholder(cedulaResponsabilidadRaw, 'cedulaResponsabilidad'),
       fechaDeclaracion,
-      fechaDeclaracionTexto
+      fechaDeclaracionTexto,
+      tieneCamposPendientes: camposPendientes.length > 0,
+      camposPendientes
     };
   },
 

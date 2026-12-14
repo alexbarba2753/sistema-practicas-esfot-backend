@@ -191,16 +191,226 @@ export function formatearFechaDDMMAAAA(valor) {
   return `${d}/${m}/${y}`;
 }
 
-export function construirTextoSeccion4Estandar({ modalidad, areaOEmpresa, tituloCertificado, horasCertificado }) {
+const MESES_TEXTO_ES = {
+  ene: 1,
+  enero: 1,
+  feb: 2,
+  febrero: 2,
+  mar: 3,
+  marzo: 3,
+  abr: 4,
+  abril: 4,
+  may: 5,
+  mayo: 5,
+  jun: 6,
+  junio: 6,
+  jul: 7,
+  julio: 7,
+  ago: 8,
+  agosto: 8,
+  sep: 9,
+  sept: 9,
+  set: 9,
+  septiembre: 9,
+  setiembre: 9,
+  oct: 10,
+  octubre: 10,
+  nov: 11,
+  noviembre: 11,
+  dic: 12,
+  diciembre: 12
+};
+
+export const PLACEHOLDERS_FCP001A = {
+  carrera: 'INGRESAR CARRERA',
+  estudianteNombre: 'INGRESAR NOMBRES Y APELLIDOS',
+  cedula: 'INGRESAR CÉDULA',
+  correo: 'INGRESAR CORREO ELECTRÓNICO',
+  telefonoEstudiante: 'INGRESAR TELÉFONO',
+  celularEstudiante: 'INGRESAR CELULAR',
+  documentacionSoporte: 'INGRESAR DOCUMENTACIÓN DE SOPORTE',
+  razonSocial: 'INGRESAR EMPRESA - ÁREA',
+  ruc: 'INGRESAR RUC',
+  direccion: 'INGRESAR DIRECCIÓN',
+  ciudad: 'INGRESAR CIUDAD / PAÍS',
+  telefonoInst: 'INGRESAR TELÉFONO',
+  celularInst: 'INGRESAR CELULAR',
+  correoInst: 'INGRESAR CORREO ELECTRÓNICO',
+  tipoInstitucion: 'INGRESAR TIPO DE INSTITUCIÓN',
+  campoAmplio: 'INGRESAR CAMPO AMPLIO',
+  campoEspecifico: 'INGRESAR CAMPO ESPECÍFICO',
+  codigoProyecto: 'INGRESAR CÓDIGO PROYECTO/CONVENIO',
+  nombreProyecto: 'INGRESAR NOMBRE PROYECTO/CONVENIO',
+  resumenActividades: 'INGRESAR RESUMEN DE ACTIVIDADES',
+  contribucionConocimientos: 'INGRESAR CONTRIBUCIÓN AL PERFIL DE EGRESO',
+  resultadosAprendizaje: 'INGRESAR RESULTADOS DE APRENDIZAJE',
+  asignaturasMalla: 'INGRESAR ASIGNATURAS DE LA MALLA',
+  fechaInicioTexto: 'DD/MM/AAAA',
+  fechaFinTexto: 'DD/MM/AAAA',
+  horasSolicitadasRaw: 'INGRESAR HORAS SOLICITADAS',
+  nombreResponsabilidad: 'INGRESAR NOMBRES Y APELLIDOS',
+  cedulaResponsabilidad: 'INGRESAR CÉDULA',
+  fechaDeclaracionTexto: 'DD/MM/AAAA'
+};
+
+export function esValorVacioOPlaceholder(valor) {
+  if (valor === undefined || valor === null) return true;
+  const txt = String(valor).trim();
+  if (!txt) return true;
+  return /^(?:colocar(?:\s+.+)?|ingresar(?:\s+.+)?|dd\/mm\/aaaa)$/i.test(txt);
+}
+
+export function extraerEmpresaYArea(razonSocial = '', areaAsignada = '') {
+  const razonLimpia = String(razonSocial || '').trim();
+  const areaDirecta = String(areaAsignada || '').trim();
+
+  if (esValorVacioOPlaceholder(razonLimpia)) {
+    return {
+      empresa: '',
+      area: esValorVacioOPlaceholder(areaDirecta) ? '' : areaDirecta,
+      completo: false,
+      textoCombinado: ''
+    };
+  }
+
+  const partes = razonLimpia.split(/\s*[-–—]\s*/).map((p) => p.trim()).filter(Boolean);
+  let empresa = partes[0] || '';
+  let area = partes.length >= 2 ? partes.slice(1).join(' - ').trim() : '';
+
+  if (!area && !esValorVacioOPlaceholder(areaDirecta)) {
+    area = areaDirecta;
+  }
+
+  if (esValorVacioOPlaceholder(area)) {
+    area = '';
+  }
+
+  const completo = Boolean(empresa && area);
+  const textoCombinado = completo ? `${empresa} - ${area}` : empresa;
+
+  return { empresa, area, completo, textoCombinado };
+}
+
+export function normalizarFechaTolerante(valor) {
+  if (valor === undefined || valor === null) {
+    return { valida: false, date: null, texto: 'DD/MM/AAAA', motivo: 'vacio' };
+  }
+
+  if (valor instanceof Date && !isNaN(valor.getTime())) {
+    return { valida: true, date: valor, texto: formatearFechaDDMMAAAA(valor) };
+  }
+
+  const raw = String(valor).trim();
+  if (!raw || esValorVacioOPlaceholder(raw)) {
+    return { valida: false, date: null, texto: 'DD/MM/AAAA', motivo: 'vacio' };
+  }
+
+  const matchIso = raw.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[T\s].*)?$/);
+  if (matchIso) {
+    const anio = Number(matchIso[1]);
+    const mes = Number(matchIso[2]);
+    const dia = Number(matchIso[3]);
+    const date = validarCalendarioDDMMAAAA(dia, mes, anio);
+    if (date) {
+      return {
+        valida: true,
+        date,
+        texto: `${String(dia).padStart(2, '0')}/${String(mes).padStart(2, '0')}/${anio}`
+      };
+    }
+    return { valida: false, date: null, texto: 'DD/MM/AAAA', motivo: 'calendario', original: raw };
+  }
+
+  const matchLatam = raw.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/);
+  if (matchLatam) {
+    const dia = Number(matchLatam[1]);
+    const mes = Number(matchLatam[2]);
+    const anio = Number(matchLatam[3]);
+    const date = validarCalendarioDDMMAAAA(dia, mes, anio);
+    if (date) {
+      return {
+        valida: true,
+        date,
+        texto: `${String(dia).padStart(2, '0')}/${String(mes).padStart(2, '0')}/${anio}`
+      };
+    }
+    return { valida: false, date: null, texto: 'DD/MM/AAAA', motivo: 'calendario', original: raw };
+  }
+
+  const norm = normalizarSinTildes(raw)
+    .replace(/[,]/g, ' ')
+    .replace(/\b(el|del|de)\b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  const matchTextoDmy = norm.match(/^(\d{1,2})\s+([a-z]+)\.?\s+(\d{4})$/);
+  if (matchTextoDmy) {
+    const dia = Number(matchTextoDmy[1]);
+    const mes = MESES_TEXTO_ES[matchTextoDmy[2]];
+    const anio = Number(matchTextoDmy[3]);
+    if (mes) {
+      const date = validarCalendarioDDMMAAAA(dia, mes, anio);
+      if (date) {
+        return {
+          valida: true,
+          date,
+          texto: `${String(dia).padStart(2, '0')}/${String(mes).padStart(2, '0')}/${anio}`
+        };
+      }
+    }
+    return { valida: false, date: null, texto: 'DD/MM/AAAA', motivo: 'irreconocible', original: raw };
+  }
+
+  const matchTextoMdy = norm.match(/^([a-z]+)\.?\s+(\d{1,2})\s+(\d{4})$/);
+  if (matchTextoMdy) {
+    const mes = MESES_TEXTO_ES[matchTextoMdy[1]];
+    const dia = Number(matchTextoMdy[2]);
+    const anio = Number(matchTextoMdy[3]);
+    if (mes) {
+      const date = validarCalendarioDDMMAAAA(dia, mes, anio);
+      if (date) {
+        return {
+          valida: true,
+          date,
+          texto: `${String(dia).padStart(2, '0')}/${String(mes).padStart(2, '0')}/${anio}`
+        };
+      }
+    }
+    return { valida: false, date: null, texto: 'DD/MM/AAAA', motivo: 'irreconocible', original: raw };
+  }
+
+  return { valida: false, date: null, texto: 'DD/MM/AAAA', motivo: 'irreconocible', original: raw };
+}
+
+export function construirTextoSeccion4Estandar({
+  modalidad,
+  empresa,
+  area,
+  areaOEmpresa,
+  tituloCertificado,
+  horasCertificado
+}) {
   const etiquetaModalidad =
     modalidad === MODALIDADES.COMUNITARIO
       ? 'Prácticas de Servicio Comunitario'
       : 'Prácticas Pre-Profesionales';
-  const areaTexto = String(areaOEmpresa || '').trim() || 'Institución Formadora';
+
+  const parsed = extraerEmpresaYArea(empresa || areaOEmpresa || '', area || '');
+  let entidadTexto = '';
+  if (parsed.completo) {
+    entidadTexto = `${parsed.empresa} - ${parsed.area}`;
+  } else if (parsed.empresa) {
+    entidadTexto = parsed.empresa;
+  } else if (parsed.area) {
+    entidadTexto = parsed.area;
+  } else {
+    entidadTexto = 'Institución Formadora';
+  }
+
   const tituloTexto = String(tituloCertificado || '').trim() || 'Certificado de Actividades';
   const numHoras = Number(horasCertificado);
   const sufijoHoras = Number.isFinite(numHoras) && numHoras > 0 ? ` (${numHoras} horas)` : '';
-  return `Certificado de ${etiquetaModalidad} - ${areaTexto} - ${tituloTexto}${sufijoHoras}`;
+  return `Certificado de ${etiquetaModalidad} - ${entidadTexto} - ${tituloTexto}${sufijoHoras}`;
 }
 
 export function construirTextoSeccion7HorasEstandar(horas, modalidad) {
@@ -261,13 +471,6 @@ export function detectarIdiomaCertificado(texto = '') {
   }
 
   return { soportado: false, idioma: 'otro', coincidenciasEs: hitsEs, coincidenciasEn: hitsEn };
-}
-
-function esValorVacioOPlaceholder(valor) {
-  if (valor === undefined || valor === null) return true;
-  const txt = String(valor).trim();
-  if (!txt) return true;
-  return /^(?:colocar(?:\s+nombre)?|ingresar(?:\s+datos)?|dd\/mm\/aaaa)$/i.test(txt);
 }
 
 function agruparPorSeccion(items) {
@@ -466,7 +669,7 @@ export function validarFormularioConvalidacionCompleto({
   }
 
   // Formatos Seccion 3
-  if (datosRaw.estudianteNombre) {
+  if (!esValorVacioOPlaceholder(datosRaw.estudianteNombre)) {
     try {
       validarSoloLetras(datosRaw.estudianteNombre, { campo: 'Nombres y Apellidos', min: 2, max: 100 });
     } catch (e) {
@@ -480,8 +683,8 @@ export function validarFormularioConvalidacionCompleto({
     }
   }
 
-  const cedulaNorm = normalizarCedula(datosRaw.cedula);
-  if (datosRaw.cedula && !validarCedula(cedulaNorm)) {
+  const cedulaNorm = !esValorVacioOPlaceholder(datosRaw.cedula) ? normalizarCedula(datosRaw.cedula) : '';
+  if (cedulaNorm && !validarCedula(cedulaNorm)) {
     agregarError(errores, {
       seccion: 'Sección 3 - DATOS DEL ESTUDIANTE',
       etiqueta: 'Cédula de Identidad',
@@ -491,7 +694,7 @@ export function validarFormularioConvalidacionCompleto({
     });
   }
 
-  if (datosRaw.correo) {
+  if (!esValorVacioOPlaceholder(datosRaw.correo)) {
     try {
       validarCorreo(datosRaw.correo, { campo: 'Correo electrónico', max: 120 });
     } catch (e) {
@@ -505,7 +708,7 @@ export function validarFormularioConvalidacionCompleto({
     }
   }
 
-  if (datosRaw.telefonoEstudiante) {
+  if (!esValorVacioOPlaceholder(datosRaw.telefonoEstudiante)) {
     try {
       validarTelefono(datosRaw.telefonoEstudiante, { campo: 'Teléfono', permitirNA: true });
     } catch (e) {
@@ -519,7 +722,7 @@ export function validarFormularioConvalidacionCompleto({
     }
   }
 
-  if (datosRaw.celularEstudiante) {
+  if (!esValorVacioOPlaceholder(datosRaw.celularEstudiante)) {
     try {
       validarCelular(datosRaw.celularEstudiante, { campo: 'Celular', permitirNA: true });
     } catch (e) {
@@ -534,7 +737,21 @@ export function validarFormularioConvalidacionCompleto({
   }
 
   // Formatos Seccion 5
-  if (datosRaw.ruc) {
+  const areaAsignadaForm = formulario?.entidadReceptora?.areaAsignada || aula?.datosInstitucion?.areaAsignada || '';
+  if (!esValorVacioOPlaceholder(datosRaw.razonSocial)) {
+    const infoEmpresaArea = extraerEmpresaYArea(datosRaw.razonSocial, areaAsignadaForm);
+    if (!infoEmpresaArea.completo) {
+      agregarError(errores, {
+        seccion: 'Sección 5 - INFORMACIÓN DE LA INSTITUCIÓN',
+        etiqueta: 'Razón Social (Empresa y Área)',
+        columna: 'C',
+        fila: 34,
+        mensaje: 'Debe ingresar tanto la Empresa como el Área en el formato "Empresa - Área" (ej. Escuela Politécnica Nacional - Secretaría General)'
+      });
+    }
+  }
+
+  if (!esValorVacioOPlaceholder(datosRaw.ruc)) {
     try {
       validarRuc(datosRaw.ruc, { campo: 'RUC', permitirNA: true });
     } catch (e) {
@@ -548,7 +765,7 @@ export function validarFormularioConvalidacionCompleto({
     }
   }
 
-  if (datosRaw.ciudad && !/^n\/?a$/i.test(String(datosRaw.ciudad).trim())) {
+  if (!esValorVacioOPlaceholder(datosRaw.ciudad) && !/^n\/?a$/i.test(String(datosRaw.ciudad).trim())) {
     try {
       validarSoloLetras(datosRaw.ciudad, { campo: 'Ciudad/País', min: 2, max: 60, permitirCiudad: true });
     } catch (e) {
@@ -562,9 +779,9 @@ export function validarFormularioConvalidacionCompleto({
     }
   }
 
-  if (datosRaw.telefonoInst) {
+  if (!esValorVacioOPlaceholder(datosRaw.telefonoInst)) {
     try {
-      validarTelefono(datosRaw.telefonoInst, { campo: 'Teléfono', permitirNA: true });
+      validarTelefono(datosRaw.telefonoInst, { campo: 'Teléfono', permitirNA: false });
     } catch (e) {
       agregarError(errores, {
         seccion: 'Sección 5 - INFORMACIÓN DE LA INSTITUCIÓN',
@@ -576,9 +793,9 @@ export function validarFormularioConvalidacionCompleto({
     }
   }
 
-  if (datosRaw.celularInst) {
+  if (!esValorVacioOPlaceholder(datosRaw.celularInst)) {
     try {
-      validarCelular(datosRaw.celularInst, { campo: 'Celular', permitirNA: true });
+      validarCelular(datosRaw.celularInst, { campo: 'Celular', permitirNA: false });
     } catch (e) {
       agregarError(errores, {
         seccion: 'Sección 5 - INFORMACIÓN DE LA INSTITUCIÓN',
@@ -590,7 +807,7 @@ export function validarFormularioConvalidacionCompleto({
     }
   }
 
-  if (datosRaw.correoInst) {
+  if (!esValorVacioOPlaceholder(datosRaw.correoInst)) {
     try {
       validarCorreo(datosRaw.correoInst, { campo: 'Correo electrónico', max: 120, permitirNA: true });
     } catch (e) {
@@ -605,7 +822,9 @@ export function validarFormularioConvalidacionCompleto({
   }
 
   // Fechas Seccion 7 (DD/MM/AAAA y orden cronologico)
-  const resFIni = datosRaw.fechaInicioTexto ? intentarParsearFechaEstricto(datosRaw.fechaInicioTexto) : null;
+  const resFIni = !esValorVacioOPlaceholder(datosRaw.fechaInicioTexto)
+    ? intentarParsearFechaEstricto(datosRaw.fechaInicioTexto)
+    : null;
   if (resFIni && !resFIni.ok) {
     agregarError(errores, {
       seccion: 'Sección 7 - INFORMACIÓN ADICIONAL',
@@ -616,7 +835,9 @@ export function validarFormularioConvalidacionCompleto({
     });
   }
 
-  const resFFin = datosRaw.fechaFinTexto ? intentarParsearFechaEstricto(datosRaw.fechaFinTexto) : null;
+  const resFFin = !esValorVacioOPlaceholder(datosRaw.fechaFinTexto)
+    ? intentarParsearFechaEstricto(datosRaw.fechaFinTexto)
+    : null;
   if (resFFin && !resFFin.ok) {
     agregarError(errores, {
       seccion: 'Sección 7 - INFORMACIÓN ADICIONAL',
@@ -638,9 +859,11 @@ export function validarFormularioConvalidacionCompleto({
   }
 
   // Horas Seccion 7
-  const horasSolicitadas = extraerNumeroHorasTexto(datosRaw.horasSolicitadasRaw);
+  const horasSolicitadas = !esValorVacioOPlaceholder(datosRaw.horasSolicitadasRaw)
+    ? extraerNumeroHorasTexto(datosRaw.horasSolicitadasRaw)
+    : 0;
   const topeModalidad = aula?.modalidad === 'laboral' ? 240 : 96;
-  if (datosRaw.horasSolicitadasRaw) {
+  if (!esValorVacioOPlaceholder(datosRaw.horasSolicitadasRaw)) {
     if (!Number.isFinite(horasSolicitadas) || horasSolicitadas <= 0) {
       agregarError(errores, {
         seccion: 'Sección 7 - INFORMACIÓN ADICIONAL',
@@ -670,7 +893,7 @@ export function validarFormularioConvalidacionCompleto({
   }
 
   // Formatos Seccion 8 y consistencia Seccion 3 vs 8
-  if (datosRaw.nombreResponsabilidad) {
+  if (!esValorVacioOPlaceholder(datosRaw.nombreResponsabilidad)) {
     try {
       validarSoloLetras(datosRaw.nombreResponsabilidad, { campo: 'Nombres y Apellidos', min: 2, max: 100 });
     } catch (e) {
@@ -684,8 +907,10 @@ export function validarFormularioConvalidacionCompleto({
     }
   }
 
-  const cedulaRespNorm = normalizarCedula(datosRaw.cedulaResponsabilidad);
-  if (datosRaw.cedulaResponsabilidad && !validarCedula(cedulaRespNorm)) {
+  const cedulaRespNorm = !esValorVacioOPlaceholder(datosRaw.cedulaResponsabilidad)
+    ? normalizarCedula(datosRaw.cedulaResponsabilidad)
+    : '';
+  if (cedulaRespNorm && !validarCedula(cedulaRespNorm)) {
     agregarError(errores, {
       seccion: 'Sección 8 - RESPONSABILIDAD DE LA INFORMACIÓN',
       etiqueta: 'Documento de identidad No.',
@@ -695,7 +920,7 @@ export function validarFormularioConvalidacionCompleto({
     });
   }
 
-  if (datosRaw.fechaDeclaracionTexto) {
+  if (!esValorVacioOPlaceholder(datosRaw.fechaDeclaracionTexto)) {
     const resFDecl = intentarParsearFechaEstricto(datosRaw.fechaDeclaracionTexto);
     if (!resFDecl.ok) {
       agregarError(errores, {
@@ -718,7 +943,11 @@ export function validarFormularioConvalidacionCompleto({
     });
   }
 
-  if (datosRaw.estudianteNombre && datosRaw.nombreResponsabilidad && !coincidenNombresPorTokens(datosRaw.estudianteNombre, datosRaw.nombreResponsabilidad)) {
+  if (
+    !esValorVacioOPlaceholder(datosRaw.estudianteNombre) &&
+    !esValorVacioOPlaceholder(datosRaw.nombreResponsabilidad) &&
+    !coincidenNombresPorTokens(datosRaw.estudianteNombre, datosRaw.nombreResponsabilidad)
+  ) {
     agregarError(errores, {
       seccion: 'Sección 8 - RESPONSABILIDAD DE LA INFORMACIÓN',
       etiqueta: 'Nombres y Apellidos',
@@ -742,7 +971,11 @@ export function validarFormularioConvalidacionCompleto({
     }
 
     const nombreDb = `${estudianteDb.nombres || ''} ${estudianteDb.apellidos || ''}`.trim();
-    if (nombreDb && datosRaw.estudianteNombre && !coincidenNombresPorTokens(nombreDb, datosRaw.estudianteNombre)) {
+    if (
+      nombreDb &&
+      !esValorVacioOPlaceholder(datosRaw.estudianteNombre) &&
+      !coincidenNombresPorTokens(nombreDb, datosRaw.estudianteNombre)
+    ) {
       agregarError(errores, {
         seccion: 'Sección 3 - DATOS DEL ESTUDIANTE',
         etiqueta: 'Nombres y Apellidos',
@@ -753,7 +986,11 @@ export function validarFormularioConvalidacionCompleto({
     }
 
     const correoDb = String(estudianteDb.correo || '').trim().toLowerCase();
-    if (correoDb && datosRaw.correo && !contieneCorreoRegistrado(datosRaw.correo, correoDb)) {
+    if (
+      correoDb &&
+      !esValorVacioOPlaceholder(datosRaw.correo) &&
+      !contieneCorreoRegistrado(datosRaw.correo, correoDb)
+    ) {
       agregarError(errores, {
         seccion: 'Sección 3 - DATOS DEL ESTUDIANTE',
         etiqueta: 'Correo electrónico',
@@ -764,7 +1001,10 @@ export function validarFormularioConvalidacionCompleto({
     }
 
     const telefonoDb = String(estudianteDb.telefono || '').trim();
-    if (telefonoDb) {
+    const tieneContactoForm =
+      !esValorVacioOPlaceholder(datosRaw.celularEstudiante) ||
+      !esValorVacioOPlaceholder(datosRaw.telefonoEstudiante);
+    if (telefonoDb && tieneContactoForm) {
       const coincideContacto =
         contieneTelefonoRegistrado(datosRaw.celularEstudiante, telefonoDb) ||
         contieneTelefonoRegistrado(datosRaw.telefonoEstudiante, telefonoDb);

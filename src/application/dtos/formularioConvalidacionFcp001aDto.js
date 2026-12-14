@@ -1,6 +1,7 @@
 import { CARRERA_DEFECTO, MODALIDADES } from '../../domain/constants/practicasConstants.js';
 import {
   construirTextoSeccion7HorasEstandar,
+  extraerEmpresaYArea,
   formatearFechaDDMMAAAA
 } from '../../domain/utils/validarConvalidacionFcp001a.js';
 import {
@@ -32,6 +33,10 @@ export function formatearFormularioConvalidacionFcp001aDto(formulario, aula = nu
     celular: de.celular || est.telefono || ''
   };
 
+  const razonSocialBase = er.razonSocial || inst.razonSocial || '';
+  const areaBase = er.areaAsignada || inst.areaAsignada || '';
+  const infoEmpresaArea = extraerEmpresaYArea(razonSocialBase, areaBase);
+
   return {
     ...construirBaseFormularioDto(formulario, 'convalidacion'),
     carrera: formulario.carrera || aula?.carrera || CARRERA_DEFECTO,
@@ -41,7 +46,8 @@ export function formatearFormularioConvalidacionFcp001aDto(formulario, aula = nu
     tituloCertificado: formulario.tituloCertificado || '',
     horasCertificado: formulario.horasCertificado || aula?.certificadoPdf?.horasDetectadas || null,
     entidadReceptora: {
-      razonSocial: er.razonSocial || inst.razonSocial || '',
+      razonSocial: infoEmpresaArea.completo ? infoEmpresaArea.textoCombinado : razonSocialBase,
+      areaAsignada: infoEmpresaArea.area || areaBase,
       ruc: er.ruc || inst.ruc || '',
       direccion: er.direccion || inst.direccion || '',
       ciudad: er.ciudad || inst.ciudad || '',

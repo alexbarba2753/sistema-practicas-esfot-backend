@@ -202,18 +202,24 @@ describe('Pruebas del servicio de analisis de documentos normativos (documentPar
       return await workbook.xlsx.writeBuffer();
     };
 
-    it('debe rechazar con error 400 agrupado por seccion y columna/fila si faltan campos amarillos', async () => {
+    it('no bloquea si faltan campos amarillos o hay fechas irreconocibles: asigna placeholders, normaliza fechas validas y reporta camposPendientes', async () => {
       const workbook = new ExcelJS.Workbook();
-      workbook.addWorksheet('FORMULARIO');
+      const sheet = workbook.addWorksheet('FORMULARIO');
+      sheet.getCell('C58').value = '10 de mayo de 2025';
+      sheet.getCell('H58').value = 'mayo 2025';
+      sheet.getCell('B65').value = '2026-01-19';
       const buffer = await workbook.xlsx.writeBuffer();
 
-      await expect(documentParserService.validarYProcesarExcelFcp001a(buffer)).rejects.toMatchObject({
-        statusCode: 400,
-        message: expect.stringContaining('Faltan campos obligatorios')
-      });
-      await expect(documentParserService.validarYProcesarExcelFcp001a(buffer)).rejects.toThrow(
-        'Nombres y Apellidos (Columna C Fila 26)'
-      );
+      const res = await documentParserService.validarYProcesarExcelFcp001a(buffer);
+      expect(res.success).toBe(true);
+      expect(res.tieneCamposPendientes).toBe(true);
+      expect(res.camposPendientes.some((c) => c.includes('Nombres y Apellidos (C26)'))).toBe(true);
+      expect(res.estudianteNombre).toBe('INGRESAR NOMBRES Y APELLIDOS');
+      expect(res.razonSocial).toBe('INGRESAR EMPRESA - ÁREA');
+      expect(res.fechaInicioTexto).toBe('10/05/2025');
+      expect(res.fechaFinTexto).toBe('DD/MM/AAAA');
+      expect(res.fechaFin).toBeNull();
+      expect(res.fechaDeclaracionTexto).toBe('19/01/2026');
     });
 
     it('debe extraer datos sin bloquear por cruces o formato al crear aula si los campos amarillos estan llenos', async () => {

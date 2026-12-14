@@ -4,7 +4,9 @@ import {
   construirTextoSeccion4Estandar,
   construirTextoSeccion7HorasEstandar,
   detectarIdiomaCertificado,
+  extraerEmpresaYArea,
   formatearFechaDDMMAAAA,
+  normalizarFechaTolerante,
   parsearFechaDDMMAAAA,
   validarCamposAmarillosLlenos,
   validarFormularioConvalidacionCompleto
@@ -26,6 +28,15 @@ describe('Validaciones especializadas FCP-001A Convalidacion', () => {
       expect(formatearFechaDDMMAAAA(new Date('2025-07-10T00:00:00Z'))).toBe('10/07/2025');
       expect(formatearFechaDDMMAAAA('2026-01-06T00:00:00Z')).toBe('06/01/2026');
     });
+
+    it('normaliza fechas en formatos alternativos y devuelve placeholder DD/MM/AAAA cuando no reconoce la fecha', () => {
+      expect(normalizarFechaTolerante('2025-07-10')).toMatchObject({ valida: true, texto: '10/07/2025' });
+      expect(normalizarFechaTolerante('10-07-2025')).toMatchObject({ valida: true, texto: '10/07/2025' });
+      expect(normalizarFechaTolerante('10 de mayo de 2025')).toMatchObject({ valida: true, texto: '10/05/2025' });
+      expect(normalizarFechaTolerante('mayo 2025')).toMatchObject({ valida: false, texto: 'DD/MM/AAAA' });
+      expect(normalizarFechaTolerante('31/02/2026')).toMatchObject({ valida: false, texto: 'DD/MM/AAAA' });
+      expect(normalizarFechaTolerante('10 de mayoo de 2025')).toMatchObject({ valida: false, texto: 'DD/MM/AAAA' });
+    });
   });
 
   describe('Estandares de Seccion 4 y Seccion 7', () => {
@@ -33,11 +44,23 @@ describe('Validaciones especializadas FCP-001A Convalidacion', () => {
       expect(
         construirTextoSeccion4Estandar({
           modalidad: 'servicioComunitario',
-          areaOEmpresa: 'Dirección Financiera EPN',
+          empresa: 'Escuela Politécnica Nacional',
+          area: 'Secretaría General',
           tituloCertificado: 'Gestión Documental',
           horasCertificado: 96
         })
-      ).toBe('Certificado de Prácticas de Servicio Comunitario - Dirección Financiera EPN - Gestión Documental (96 horas)');
+      ).toBe('Certificado de Prácticas de Servicio Comunitario - Escuela Politécnica Nacional - Secretaría General - Gestión Documental (96 horas)');
+
+      expect(extraerEmpresaYArea('EPN - Secretaría General')).toMatchObject({
+        empresa: 'EPN',
+        area: 'Secretaría General',
+        completo: true
+      });
+      expect(extraerEmpresaYArea('EPN')).toMatchObject({
+        empresa: 'EPN',
+        area: '',
+        completo: false
+      });
 
       expect(construirTextoSeccion7HorasEstandar(40, 'laboral')).toBe('40 horas de Prácticas Pre-Profesionales');
       expect(construirTextoSeccion7HorasEstandar(96, 'servicioComunitario')).toBe('96 horas de Prácticas de Servicio Comunitario');
@@ -115,12 +138,13 @@ describe('Validaciones especializadas FCP-001A Convalidacion', () => {
         celular: '0985510920'
       },
       entidadReceptora: {
-        razonSocial: 'Platzi',
+        razonSocial: 'Platzi - Escuela de Software',
+        areaAsignada: 'Escuela de Software',
         ruc: 'N/A',
         direccion: 'Calle 7',
         ciudad: 'Bogota',
-        telefono: 'N/A',
-        celular: 'N/A',
+        telefono: '022555123',
+        celular: '0991112233',
         correo: 'N/A',
         tipoEntidad: 'PRIVADA',
         campoAmplio: 'TIC',
@@ -215,6 +239,26 @@ describe('Validaciones especializadas FCP-001A Convalidacion', () => {
       const mensajesSupera = resSupera.erroresPorSeccion.flatMap((g) => g.campos.map((c) => c.mensaje));
       expect(mensajesSupera.some((m) => m.includes('máximo reglamentario de 240 horas'))).toBe(true);
       expect(mensajesSupera.some((m) => m.includes('supera las 20 horas indicadas en el certificado PDF'))).toBe(true);
+    });
+
+    it('reporta error en Seccion 5 si falta Area en C34 o si telefono/celular institucional es N/A', () => {
+      const f = baseFormulario();
+      f.entidadReceptora.razonSocial = 'Platzi';
+      f.entidadReceptora.areaAsignada = '';
+      f.entidadReceptora.telefono = 'N/A';
+      f.entidadReceptora.celular = 'N/A';
+
+      const res = validarFormularioConvalidacionCompleto({
+        formulario: f,
+        aula: aulaBase,
+        estudianteDb
+      });
+
+      const celdasErr = res.erroresPorSeccion.flatMap((g) => g.campos.map((c) => c.celda));
+      expect(res.valido).toBe(false);
+      expect(celdasErr).toContain('C34');
+      expect(celdasErr).toContain('H37');
+      expect(celdasErr).toContain('J37');
     });
   });
 });

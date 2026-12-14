@@ -177,14 +177,14 @@ export function validarFormularioLaboralCompleto({
   }
   if (!esVacioOPlaceholder(er.telefono)) {
     try {
-      validarTelefono(er.telefono, { campo: 'Teléfono', permitirNA: true });
+      validarTelefono(er.telefono, { campo: 'Teléfono', permitirNA: false });
     } catch (e) {
       agregarError(errores, { seccion: sec1, etiqueta: 'Teléfono', celda: 'H14', mensaje: e.message });
     }
   }
   if (!esVacioOPlaceholder(er.celular)) {
     try {
-      validarCelular(er.celular, { campo: 'Celular', permitirNA: true });
+      validarCelular(er.celular, { campo: 'Celular', permitirNA: false });
     } catch (e) {
       agregarError(errores, { seccion: sec1, etiqueta: 'Celular', celda: 'J14', mensaje: e.message });
     }

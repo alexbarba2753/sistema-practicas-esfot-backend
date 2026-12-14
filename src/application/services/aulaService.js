@@ -53,7 +53,7 @@ function validarNombreAulaLaboral(nombre) {
   return NOMBRE_AULA_LABORAL;
 }
 
-async function notificarCreacionAula({ aula, alumno, tutor, esConvalidacion }) {
+async function notificarCreacionAula({ aula, alumno, tutor, esConvalidacion, camposPendientes = [] }) {
   const tipoFormulario = esConvalidacion
     ? 'Convalidación (FCP-001A)'
     : aula.modalidad === MODALIDADES.COMUNITARIO
@@ -86,7 +86,8 @@ async function notificarCreacionAula({ aula, alumno, tutor, esConvalidacion }) {
       modalidad: aula.modalidad,
       carrera: aula.carrera,
       nombreAula: aula.nombre,
-      periodo: aula.periodo
+      periodo: aula.periodo,
+      camposPendientes
     });
   }
 }
@@ -480,13 +481,14 @@ export const aulaService = {
           },
           entidadReceptora: {
             razonSocial: datosExcel.razonSocial,
+            areaAsignada: datosExcel.areaAsignada || '',
             ruc: datosExcel.ruc,
             direccion: datosExcel.direccion,
-            ciudad: datosExcel.ciudad || 'Quito',
+            ciudad: datosExcel.ciudad,
             telefono: datosExcel.telefonoInst,
             celular: datosExcel.celularInst,
             correo: datosExcel.correoInst,
-            tipoEntidad: datosExcel.tipoInstitucion || 'Privada',
+            tipoEntidad: datosExcel.tipoInstitucion,
             campoAmplio: datosExcel.campoAmplio,
             campoEspecifico: datosExcel.campoEspecifico,
             codigoProyecto: datosExcel.codigoProyecto,
@@ -503,7 +505,13 @@ export const aulaService = {
       { upsert: true, new: true }
     );
 
-    await notificarCreacionAula({ aula: nuevaAula, alumno, tutor, esConvalidacion: true });
+    await notificarCreacionAula({
+      aula: nuevaAula,
+      alumno,
+      tutor,
+      esConvalidacion: true,
+      camposPendientes: datosExcel.camposPendientes || []
+    });
 
     return await this.obtenerAulaPorId(nuevaAula._id);
   },
