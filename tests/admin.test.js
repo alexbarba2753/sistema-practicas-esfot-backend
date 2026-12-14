@@ -206,6 +206,10 @@ describe('Pruebas del modulo Administrador (adminOrchestrator)', () => {
         tipoAula: 'laboral',
         totalHoras: 240,
         estado: 'aprobado_docente',
+        resolucionComision: {
+          pdfEnviado: true,
+          fechaEnvioPdf: new Date('2026-06-05T00:00:00Z')
+        },
         toObject() {
           return { ...this };
         }

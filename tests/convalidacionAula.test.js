@@ -275,6 +275,17 @@ describe('Flujo completo de aulas temporales de Convalidacion (FCP_001A + Certif
     jest.spyOn(FormularioPendiente, 'deleteOne').mockResolvedValue({ deletedCount: 1 });
     jest.spyOn(emailAdapter, 'enviarCorreoAprobacionFinal').mockResolvedValue({ enviado: true, statusCode: 202 });
 
+    // Si intenta aprobar sin enviar el PDF primero debe bloquear con 400
+    await expect(
+      adminOrchestrator.dictamenFinalComision('convAula1', 'admin1', {
+        dictamen: 'Aprobado',
+        observaciones: 'Convalidacion aprobada por la CPP.'
+      })
+    ).rejects.toThrow('enviar-formulario-pdf');
+
+    // Al marcar pdfEnviado (tras enviar-formulario-pdf) ya permite el veredicto final
+    formDoc.resolucionComision.pdfEnviado = true;
+
     const dictamenAdmin = await adminOrchestrator.dictamenFinalComision('convAula1', 'admin1', {
       dictamen: 'Aprobado',
       observaciones: 'Convalidacion aprobada por la CPP.'

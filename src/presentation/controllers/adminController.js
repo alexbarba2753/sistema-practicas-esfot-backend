@@ -236,6 +236,16 @@ export const adminController = {
     }
   },
 
+  async enviarFormularioPdfAprobado(req, res, next) {
+    try {
+      const { aulaId } = req.params;
+      const resultado = await adminOrchestrator.enviarFormularioPdfAprobado(aulaId, req.usuario.id);
+      res.json(resultado);
+    } catch (error) {
+      next(error);
+    }
+  },
+
   async actualizarFormularioAdmin(req, res, next) {
     try {
       const { aulaId } = req.params;

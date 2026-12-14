@@ -71,6 +71,11 @@ export const adminOrchestrator = {
     return await expedienteService.dictamenFinalComision(aulaId, adminId, datos);
   },
 
+  // convierte el formulario Excel a PDF y lo envia por correo a estudiante (Para) y docente (CC) previo al veredicto final
+  async enviarFormularioPdfAprobado(aulaId, adminId) {
+    return await expedienteService.enviarFormularioPdfAprobado(aulaId, adminId);
+  },
+
   // permite al administrador actualizar libremente cualquier campo del formulario (incluso con aula cerrada)
   async actualizarFormularioAdmin(aulaId, datos) {
     return await expedienteService.actualizarFormularioAdmin(aulaId, datos);

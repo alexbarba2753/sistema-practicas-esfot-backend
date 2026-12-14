@@ -180,7 +180,7 @@ export const asistenteIaService = {
       throw errorHttp('Primero debes consultar y completar los datos generales del formulario antes de generar con IA', 400);
     }
 
-    if (aula.expedienteEntregado && formulario.estado !== 'observado') {
+    if (aula.expedienteEntregado && formulario.estado !== 'observado' && formulario.estado !== 'devuelto_a_tutor') {
       throw errorHttp('El expediente ya fue entregado a revision; no puedes regenerar el borrador hasta que el docente lo devuelva', 403);
     }
 
@@ -376,7 +376,7 @@ Genera el JSON siguiendo estas reglas estrictas (TODO redactado en TERCERA PERSO
       throw errorHttp('No se encontro el formulario pendiente de esta aula de convalidacion', 404);
     }
 
-    if (aula.expedienteEntregado && formulario.estado !== 'observado') {
+    if (aula.expedienteEntregado && formulario.estado !== 'observado' && formulario.estado !== 'devuelto_a_tutor') {
       throw errorHttp('El expediente ya fue entregado a revision; no puedes modificarlo hasta que el docente lo devuelva', 403);
     }
 

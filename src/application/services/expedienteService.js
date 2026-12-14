@@ -12,6 +12,7 @@ import {
 } from '../../domain/constants/practicasConstants.js';
 import { actividadService } from './actividadService.js';
 import { excelService } from './excelService.js';
+import { construirNombrePdfAprobado, pdfConverterService } from './pdfConverterService.js';
 import { documentParserService } from './documentParserService.js';
 import { emailAdapter } from '../../infrastructure/adapters/emailAdapter.js';
 import { errorHttp } from '../../domain/utils/errorHttp.js';
@@ -456,6 +457,124 @@ function aplicarCamposPorTipoAula(formulario, esConvalidacion, datos, aula = nul
   }
 }
 
+async function obtenerErroresValidacionActuales(formulario, aula, esConvalidacion) {
+  try {
+    const estudianteDb = aula?.estudiante && typeof aula.estudiante === 'object' ? aula.estudiante : null;
+    if (esConvalidacion) {
+      const textoCertificado = aula?.certificadoPdf?.textoExtraido || '';
+      const certificadoAnalisis = textoCertificado
+        ? documentParserService.analizarCertificadoConvalidacion(textoCertificado)
+        : null;
+      const res = validarFormularioConvalidacionCompleto({
+        formulario,
+        aula,
+        estudianteDb,
+        certificadoAnalisis,
+        textoCertificado
+      });
+      return res.erroresPorSeccion || [];
+    }
+
+    let resumenHoras = null;
+    try {
+      resumenHoras = await actividadService.calcularHorasAula(aula._id);
+    } catch {
+      resumenHoras = null;
+    }
+    let textoCarta = aula?.documentosIniciales?.cartaAceptacion?.textoExtraido || '';
+    let textoSolicitud = aula?.documentosIniciales?.solicitudPracticas?.textoExtraido || '';
+    if (!textoCarta && !textoSolicitud && aula?.documentoInicial?.textoExtraido) {
+      const partes = aula.documentoInicial.textoExtraido.split(/\n*---\s*SOLICITUD\s*---\n*/i);
+      textoCarta = partes[0] || '';
+      textoSolicitud = partes[1] || '';
+    }
+    const evaluacionDocumentos =
+      textoCarta || textoSolicitud
+        ? documentParserService.evaluarDocumentosLaborales(textoCarta, textoSolicitud, estudianteDb)
+        : null;
+    const res = validarFormularioLaboralCompleto({
+      formulario,
+      aula,
+      estudianteDb,
+      resumenHoras,
+      evaluacionDocumentos
+    });
+    return res.erroresPorSeccion || [];
+  } catch {
+    return [];
+  }
+}
+
+async function notificarDevolucionExpediente({
+  aula,
+  formulario,
+  esConvalidacion,
+  rolRevisor,
+  observaciones,
+  seccionesObservadas = [],
+  aDocenteConCopiaEstudiante = false
+}) {
+  const est = aula?.estudiante && typeof aula.estudiante === 'object' ? aula.estudiante : {};
+  const doc = aula?.docenteTutor && typeof aula.docenteTutor === 'object' ? aula.docenteTutor : {};
+  const nombreEstudiante = [est.nombres, est.apellidos].filter(Boolean).join(' ') || 'Estudiante';
+  const nombreDocente = [doc.nombres, doc.apellidos].filter(Boolean).join(' ') || 'Docente Tutor';
+
+  let destinatario = '';
+  let cc = null;
+  let nombreDestinatario = 'Estimado/a';
+
+  if (aDocenteConCopiaEstudiante) {
+    if (doc.correo) {
+      destinatario = doc.correo.trim();
+      nombreDestinatario = nombreDocente;
+      if (est.correo && est.correo.trim().toLowerCase() !== destinatario.toLowerCase()) {
+        cc = est.correo.trim();
+      }
+    } else if (est.correo) {
+      destinatario = est.correo.trim();
+      nombreDestinatario = nombreEstudiante;
+    }
+  } else if (est.correo) {
+    destinatario = est.correo.trim();
+    nombreDestinatario = nombreEstudiante;
+  }
+
+  if (!destinatario) {
+    return { enviado: false, destinatario: null, cc: null, messageId: null };
+  }
+
+  const tipoFormulario = esConvalidacion
+    ? 'FCP-001A (Convalidación)'
+    : aula.modalidad === MODALIDADES.COMUNITARIO
+      ? 'FCP-001A (Servicio Comunitario)'
+      : 'F-AA-119 (Prácticas Laborales)';
+
+  const erroresPorSeccion = await obtenerErroresValidacionActuales(formulario, aula, esConvalidacion);
+  const envio = await emailAdapter.enviarCorreoDevolucion({
+    destinatario,
+    cc,
+    nombreDestinatario,
+    nombreEstudiante,
+    nombreDocente,
+    rolRevisor,
+    tipoFormulario,
+    modalidad: aula.modalidad,
+    carrera: aula.carrera,
+    periodo: aula.periodo,
+    observaciones,
+    seccionesObservadas,
+    erroresPorSeccion
+  });
+
+  return {
+    enviado: true,
+    destinatario,
+    cc,
+    totalErroresReportados: erroresPorSeccion.reduce((acc, g) => acc + (g.campos?.length || 0), 0),
+    messageId: envio?.messageId || null
+  };
+}
+
 function validarDictamenEstricto(dictamenRaw) {
   if (typeof dictamenRaw !== 'string' || !dictamenRaw.trim()) {
     throw errorHttp(
@@ -715,7 +834,7 @@ export const expedienteService = {
     }
 
     let formulario = await FormularioPendiente.findOne({ aulaVirtual: aulaId });
-    if (aula.expedienteEntregado && formulario?.estado !== 'observado') {
+    if (aula.expedienteEntregado && formulario?.estado !== 'observado' && formulario?.estado !== 'devuelto_a_tutor') {
       throw errorHttp('El expediente ya fue entregado a revision; no se puede modificar el horario', 403);
     }
 
@@ -772,7 +891,7 @@ export const expedienteService = {
       });
     }
 
-    if (aula.expedienteEntregado && formulario.estado !== 'observado') {
+    if (aula.expedienteEntregado && formulario.estado !== 'observado' && formulario.estado !== 'devuelto_a_tutor') {
       throw errorHttp('El expediente ya fue entregado a revision; no se puede modificar el formulario', 403);
     }
 
@@ -1132,7 +1251,7 @@ export const expedienteService = {
 
   // Dictamen del docente tutor: aprobar (pasa a revision final del admin) o devolver con observaciones al estudiante
   async cerrarProcesoDocente(aulaId, docenteId, datos = {}) {
-    const { aula, esConvalidacion } = await buscarAulaDocente(aulaId, docenteId);
+    const { aula, esConvalidacion } = await buscarAulaDocente(aulaId, docenteId, { populate: true });
     if (!aula) throw errorHttp('Aula virtual no encontrada o no asignada a este docente tutor', 404);
 
     if (aula.estado === ESTADOS_AULA.CERRADA) {
@@ -1191,6 +1310,16 @@ export const expedienteService = {
       }
       await formulario.save();
 
+      const notificacionEnviada = await notificarDevolucionExpediente({
+        aula,
+        formulario,
+        esConvalidacion,
+        rolRevisor: 'Docente Tutor',
+        observaciones,
+        seccionesObservadas: formulario.seccionesObservadas || [],
+        aDocenteConCopiaEstudiante: false
+      });
+
       return {
         success: true,
         message: 'Expediente devuelto al estudiante con observaciones del docente tutor.',
@@ -1198,7 +1327,8 @@ export const expedienteService = {
         observaciones,
         seccionesObservadas: formulario.seccionesObservadas || [],
         formularioEstado: formulario.estado,
-        aulaEstado: aula.estado
+        aulaEstado: aula.estado,
+        notificacionEnviada
       };
     }
 
@@ -1285,10 +1415,21 @@ export const expedienteService = {
       await aula.save();
       await formulario.save();
 
+      const notificacionEnviada = await notificarDevolucionExpediente({
+        aula,
+        formulario,
+        esConvalidacion,
+        rolRevisor: 'Docente Tutor',
+        observaciones: formulario.seguimientoTutor.observacionesMejora,
+        seccionesObservadas: formulario.seccionesObservadas || [],
+        aDocenteConCopiaEstudiante: false
+      });
+
       return {
         success: true,
         message: 'Expediente devuelto al estudiante para correcciones con observaciones del tutor',
-        formulario: formatearFormularioDto(formulario, aula, esConvalidacion)
+        formulario: formatearFormularioDto(formulario, aula, esConvalidacion),
+        notificacionEnviada
       };
     }
 
@@ -1733,6 +1874,9 @@ export const expedienteService = {
         throw errorHttp('Debe ingresar las observaciones al devolver el expediente al docente tutor', 400);
       }
 
+      aula.expedienteEntregado = false;
+      await aula.save();
+
       formulario.estado = 'devuelto_a_tutor';
       const resPrev = typeof formulario.resolucionComision?.toObject === 'function'
         ? formulario.resolucionComision.toObject()
@@ -1740,6 +1884,7 @@ export const expedienteService = {
       formulario.resolucionComision = {
         ...resPrev,
         avalaAprobacion: false,
+        pdfEnviado: false,
         observacionesComision: observaciones,
         fechaResolucion: new Date(),
         revisadoPorAdmin: adminId
@@ -1749,19 +1894,37 @@ export const expedienteService = {
       }
       await formulario.save();
 
+      const notificacionEnviada = await notificarDevolucionExpediente({
+        aula,
+        formulario,
+        esConvalidacion,
+        rolRevisor: 'Administrador / Comisión PPP',
+        observaciones,
+        seccionesObservadas: formulario.seccionesObservadas || [],
+        aDocenteConCopiaEstudiante: true
+      });
+
       return {
         success: true,
-        message: 'Expediente devuelto al docente tutor con observaciones del administrador.',
+        message: 'Expediente devuelto al docente tutor y habilitado para correcciones del estudiante.',
         dictamen: 'No Aprobado',
         observaciones,
         seccionesObservadas: formulario.seccionesObservadas || [],
-        formularioEstado: formulario.estado
+        formularioEstado: formulario.estado,
+        notificacionEnviada
       };
     }
 
     const resActual = typeof formulario.resolucionComision?.toObject === 'function'
       ? formulario.resolucionComision.toObject()
       : (formulario.resolucionComision || {});
+
+    if (!resActual.pdfEnviado) {
+      throw errorHttp(
+        'Debe enviar primero el formulario aprobado en PDF por correo (enviar-formulario-pdf) antes de emitir el veredicto final',
+        400
+      );
+    }
 
     let horasFinales;
     if (esConvalidacion) {
@@ -1893,6 +2056,89 @@ export const expedienteService = {
       formulario: formatearDatosGeneralesFormulario(formularioAprobado, aula, esConvalidacion),
       aulaEstado: aula.estado,
       notificacionesEnviadas
+    };
+  },
+
+  // Convierte el formulario Excel relleno (F_AA_119 o FCP-001A) a PDF y lo envia por correo a estudiante (Para) y docente (CC)
+  async enviarFormularioPdfAprobado(aulaId, adminId) {
+    const { aula, esConvalidacion } = await buscarAulaPorId(aulaId, {
+      populateEstudiante: true,
+      populateDocente: true
+    });
+    if (!aula) throw errorHttp('Aula virtual no encontrada', 404);
+
+    const formulario =
+      (await FormularioPendiente.findOne({ aulaVirtual: aulaId })) ||
+      (await FormularioAprobacion.findOne({ aulaVirtual: aulaId }));
+    if (!formulario) {
+      throw errorHttp('No se encontro formulario asociado a esta aula', 404);
+    }
+
+    const correoEstudiante = aula.estudiante?.correo ? String(aula.estudiante.correo).trim() : '';
+    const correoDocente = aula.docenteTutor?.correo ? String(aula.docenteTutor.correo).trim() : '';
+    const destinatario = correoEstudiante || correoDocente;
+    const cc =
+      correoEstudiante && correoDocente && correoDocente.toLowerCase() !== correoEstudiante.toLowerCase()
+        ? correoDocente
+        : null;
+
+    if (!destinatario) {
+      throw errorHttp('Ni el estudiante ni el docente tutor tienen un correo electrónico registrado', 400);
+    }
+
+    const esConvFinal = esConvalidacion || formulario.tipoAula === 'convalidacion';
+    const excelGenerado = esConvFinal
+      ? await excelService.generarExcelInformeConvalidacionFcp001a({
+          aula,
+          estudiante: aula.estudiante,
+          docente: aula.docenteTutor,
+          formularioPendiente: formulario
+        })
+      : await excelService.generarExcelInformeLaboral({
+          aula,
+          estudiante: aula.estudiante,
+          docente: aula.docenteTutor,
+          formularioPendiente: formulario
+        });
+
+    const pdfFilename = construirNombrePdfAprobado({
+      esConvalidacion: esConvFinal,
+      estudiante: aula.estudiante,
+      datosEstudiante: formulario.datosEstudiante
+    });
+
+    const { pdfBuffer } = await pdfConverterService.convertirExcelBufferAPdf(
+      excelGenerado.buffer,
+      pdfFilename
+    );
+
+    const envio = await emailAdapter.enviarCorreoFormularioPdfAprobado({
+      destinatario,
+      cc,
+      esConvalidacion: esConvFinal,
+      modalidad: aula.modalidad,
+      pdfBuffer,
+      pdfFilename
+    });
+
+    const resActual = typeof formulario.resolucionComision?.toObject === 'function'
+      ? formulario.resolucionComision.toObject()
+      : (formulario.resolucionComision || {});
+    formulario.resolucionComision = {
+      ...resActual,
+      pdfEnviado: true,
+      fechaEnvioPdf: new Date(),
+      revisadoPorAdmin: resActual.revisadoPorAdmin || adminId
+    };
+    await formulario.save();
+
+    return {
+      success: true,
+      message: 'Formulario convertido a PDF y enviado por correo al estudiante y docente tutor.',
+      archivoPdf: pdfFilename,
+      destinatario,
+      cc,
+      messageId: envio?.messageId || null
     };
   },
 
