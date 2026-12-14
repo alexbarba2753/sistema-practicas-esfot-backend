@@ -14,6 +14,7 @@ import {
   CARRERA_DEFECTO
 } from '../../domain/constants/practicasConstants.js';
 import { formatearFechaDDMMAAAA } from '../../domain/utils/validarConvalidacionFcp001a.js';
+import { obtenerFechaCalendarioHoyEcuador } from '../../domain/utils/fechaEcuador.js';
 import { errorHttp } from '../../domain/utils/errorHttp.js';
 import {
   escaparRegex,
@@ -260,7 +261,7 @@ export const aulaService = {
       };
     }
 
-    if (!fInicio || isNaN(fInicio.getTime())) fInicio = new Date();
+    if (!fInicio || isNaN(fInicio.getTime())) fInicio = obtenerFechaCalendarioHoyEcuador();
     if (!fFin || isNaN(fFin.getTime()) || fFin <= fInicio) {
       fFin = new Date(fInicio.getTime() + 60 * 24 * 60 * 60 * 1000);
     }

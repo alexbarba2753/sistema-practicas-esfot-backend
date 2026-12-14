@@ -2,6 +2,7 @@ import sgMail from '@sendgrid/mail';
 import { ENV } from '../config/env.js';
 import { errorHttp } from '../../domain/utils/errorHttp.js';
 import { MODALIDADES } from '../../domain/constants/practicasConstants.js';
+import { formatearFechaLargaEcuador } from '../../domain/utils/fechaEcuador.js';
 
 function etiquetaModalidadLegible(modalidad) {
   return modalidad === MODALIDADES.COMUNITARIO ? 'Servicio Comunitario' : 'Prácticas Laborales';
@@ -173,11 +174,7 @@ export const emailAdapter = {
     fechaResolucion = new Date()
   }) {
     const etiquetaModalidad = etiquetaModalidadLegible(modalidad);
-    const fechaTexto = new Date(fechaResolucion).toLocaleDateString('es-EC', {
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric'
-    });
+    const fechaTexto = formatearFechaLargaEcuador(fechaResolucion);
     const asunto = `Aprobación de ${tipoFormulario} - Comisión de Prácticas ESFOT`;
 
     const textoPlano = [

@@ -1,4 +1,5 @@
 import { errorHttp } from './errorHttp.js';
+import { obtenerFechaISO } from './fechaEcuador.js';
 import { MODALIDADES } from '../constants/practicasConstants.js';
 import { validarCedula } from './validarCedula.js';
 import {
@@ -182,12 +183,9 @@ export function formatearFechaDDMMAAAA(valor) {
     }
   }
 
-  const fecha = valor instanceof Date ? valor : new Date(valor);
-  if (isNaN(fecha.getTime())) return '';
-
-  const d = String(fecha.getUTCDate()).padStart(2, '0');
-  const m = String(fecha.getUTCMonth() + 1).padStart(2, '0');
-  const y = fecha.getUTCFullYear();
+  const iso = obtenerFechaISO(valor);
+  if (!iso) return '';
+  const [y, m, d] = iso.split('-');
   return `${d}/${m}/${y}`;
 }
 

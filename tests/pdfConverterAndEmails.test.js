@@ -263,6 +263,8 @@ describe('Conversión Excel a PDF, correos de devolución y envío previo al ver
     expect(res.destinatario).toBe('jennyfer.guayanay@epn.edu.ec');
     expect(res.cc).toBe('byron.loarte@epn.edu.ec');
     expect(mockForm.resolucionComision.pdfEnviado).toBe(true);
+    expect(mockForm.resolucionComision.fechaAutorizacionDecano).toBeInstanceOf(Date);
+    expect(mockForm.resolucionComision.fechaRegistroSaew).toBeNull();
     expect(pdfMailSpy).toHaveBeenCalledWith(
       expect.objectContaining({
         destinatario: 'jennyfer.guayanay@epn.edu.ec',

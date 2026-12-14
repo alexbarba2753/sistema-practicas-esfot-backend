@@ -581,7 +581,7 @@ export const excelService = {
     const fechaAprobDecTxt = formatearFechaDDMMAAAA(resCom.fechaAutorizacionDecano);
     if (fechaAprobDecTxt) escribirCelda('I108', fechaAprobDecTxt, { bold: true, horizontal: 'center' });
     const fechaSaewTxt = formatearFechaDDMMAAAA(resCom.fechaRegistroSaew);
-    if (fechaSaewTxt) escribirCelda('I109', fechaSaewTxt, { bold: true, horizontal: 'center' });
+    escribirCelda('I109', fechaSaewTxt || '', { bold: true, horizontal: 'center' });
     if (resCom.nombreDecano) {
       escribirCelda('G113', resCom.nombreDecano, { horizontal: 'center' });
     } else {
@@ -992,6 +992,9 @@ export const excelService = {
         escribirCelda('D96', resCom.nombreDecano, { horizontal: 'center' });
       }
     }
+
+    const fechaSaewConvTxt = formatearFechaDDMMAAAA(resCom.fechaRegistroSaew);
+    escribirCelda('D98', fechaSaewConvTxt || '', { bold: true, horizontal: 'center' });
 
     normalizarTablasWorkbook(workbook);
     const buffer = await workbook.xlsx.writeBuffer();

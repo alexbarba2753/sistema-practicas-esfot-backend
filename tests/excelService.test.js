@@ -210,6 +210,30 @@ describe('Servicio de generacion de reportes e informes en Excel', () => {
           { font: { name: 'Tahoma', size: 9, color: { argb: 'FF000000' } }, text: 'Acción de mejora manual para celda A88.' }
         ]
       });
+      expect(ws.getCell('I109').value).toBe('');
+    });
+
+    it('debe dejar en blanco sin DD/MM/AAAA la fecha de registro SAEw (D98) en FCP-001A cuando no se especifica', async () => {
+      const { buffer } = await excelService.generarExcelInformeConvalidacionFcp001a({
+        aula: { carrera: '(RRA20) Desarrollo de Software', modalidad: 'servicioComunitario', horasRequeridas: 96 },
+        estudiante: { nombres: 'Juan', apellidos: 'Perez', cedula: '1723456784', correo: 'juan@epn.edu.ec' },
+        docente: { nombres: 'Byron', apellidos: 'Loarte' },
+        formularioPendiente: {
+          totalHoras: 96,
+          resolucionComision: {
+            avalaAprobacion: true,
+            completadoPorAdmin: true,
+            horasAprobadasComunitarias: 96,
+            fechaAutorizacionDecano: new Date('2026-12-14T00:00:00Z')
+          }
+        }
+      });
+
+      const wb = new ExcelJS.Workbook();
+      await wb.xlsx.load(buffer);
+      const ws = wb.worksheets[0];
+      expect(ws.getCell('F92').value).toBe('14/12/2026');
+      expect(ws.getCell('D98').value).toBe('');
     });
   });
 });

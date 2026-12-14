@@ -17,6 +17,10 @@ import { documentParserService } from './documentParserService.js';
 import { emailAdapter } from '../../infrastructure/adapters/emailAdapter.js';
 import { errorHttp } from '../../domain/utils/errorHttp.js';
 import { validarYCalcularHorarioSemanal } from '../../domain/utils/validarHorario.js';
+import {
+  obtenerFechaCalendarioHoyEcuador,
+  obtenerFechaISO
+} from '../../domain/utils/fechaEcuador.js';
 import { esObjectIdValido } from '../../domain/utils/validadoresEntrada.js';
 import { formatearFormularioDto } from '../dtos/index.js';
 import {
@@ -407,7 +411,7 @@ function aplicarCamposPorTipoAula(formulario, esConvalidacion, datos, aula = nul
         actividad: String(item.actividad || '').trim(),
         fecha: item.fecha
           ? parsearFechaFlexibleEstricto(item.fecha, `actividadesSeguimiento[${idx}].fecha`).date
-          : new Date(),
+          : obtenerFechaCalendarioHoyEcuador(),
         resultados: String(item.resultados || '').trim()
       }));
     }
@@ -690,11 +694,11 @@ async function actualizarFechasAulaSiCorresponde(aula, aulaId, esConvalidacion, 
     const regLab = await ActividadLaboral.findOne({ aulaVirtual: aulaId });
     const acts = regLab?.actividades || [];
     if (acts.length > 0) {
-      const fechasIso = acts.map((a) => new Date(a.fecha).toISOString().split('T')[0]).sort();
+      const fechasIso = acts.map((a) => obtenerFechaISO(a.fecha)).filter(Boolean).sort();
       const minFecha = fechasIso[0];
       const maxFecha = fechasIso[fechasIso.length - 1];
-      const nuevoInicioStr = fInicio.toISOString().split('T')[0];
-      const nuevoFinStr = fFin.toISOString().split('T')[0];
+      const nuevoInicioStr = obtenerFechaISO(fInicio);
+      const nuevoFinStr = obtenerFechaISO(fFin);
 
       if (nuevoInicioStr > minFecha) {
         throw errorHttp(
@@ -1129,7 +1133,7 @@ export const expedienteService = {
     }
 
     aula.expedienteEntregado = true;
-    aula.fechaEntregaExpediente = new Date();
+    aula.fechaEntregaExpediente = obtenerFechaCalendarioHoyEcuador();
     await aula.save();
 
     const formulario = formPendiente || (await FormularioPendiente.findOne({ aulaVirtual: aulaId }));
@@ -1348,7 +1352,7 @@ export const expedienteService = {
     }
 
     // Aprobado por el docente: permanece en formularios_pendientes hasta el veredicto final del administrador
-    const fechaEmisionTutor = formulario.seguimientoTutor.fechaRevisionTutor || new Date();
+    const fechaEmisionTutor = formulario.seguimientoTutor.fechaRevisionTutor || obtenerFechaCalendarioHoyEcuador();
     formulario.estado = 'aprobado_docente';
     formulario.seguimientoTutor.fechaRevisionTutor = fechaEmisionTutor;
     if (!formulario.seguimientoTutor.fechaRecepcionTutor && aula.fechaEntregaExpediente) {
@@ -1507,11 +1511,11 @@ export const expedienteService = {
 
       const fechaRecepcionTutor = datos.fechaRecepcionTutor
         ? parsearFechaDDMMAAAA(datos.fechaRecepcionTutor, 'fechaRecepcionTutor').date
-        : (formulario.seguimientoTutor?.fechaRecepcionTutor || aula.fechaEntregaExpediente || new Date());
+        : (formulario.seguimientoTutor?.fechaRecepcionTutor || aula.fechaEntregaExpediente || obtenerFechaCalendarioHoyEcuador());
 
       const fechaRevisionTutor = datos.fechaRevisionTutor
         ? parsearFechaDDMMAAAA(datos.fechaRevisionTutor, 'fechaRevisionTutor').date
-        : new Date();
+        : obtenerFechaCalendarioHoyEcuador();
 
       const nombreTutorDoc =
         aula.docenteTutor && typeof aula.docenteTutor === 'object'
@@ -1553,23 +1557,23 @@ export const expedienteService = {
       };
     }
 
-    // Tutor completa y valida el punto 6 del F_AA_119 con los seguimientos
+    const hoyEcuador = obtenerFechaCalendarioHoyEcuador();
     const actividadesRaw = Array.isArray(datos.actividadesSeguimiento) && datos.actividadesSeguimiento.length > 0
       ? datos.actividadesSeguimiento
       : [
           {
             actividad: 'Contacto inicial con el estudiante para obtener información de las prácticas',
-            fecha: aula.fechaInicio || new Date(),
+            fecha: aula.fechaInicio || hoyEcuador,
             resultados: 'El estudiante proporciona detalles sobre las actividades que está llevando a cabo en la empresa mediante reunión virtual'
           },
           {
             actividad: 'Llamada telefónica al tutor de prácticas, Supervisor de las Prácticas',
-            fecha: new Date(),
+            fecha: hoyEcuador,
             resultados: 'Se conoce el desempeño del estudiante en sus responsabilidades asignadas'
           },
           {
             actividad: 'Revisión de la Documentación',
-            fecha: new Date(),
+            fecha: hoyEcuador,
             resultados: 'Se revisa el formulario F_AA_119'
           }
         ];
@@ -1578,13 +1582,13 @@ export const expedienteService = {
       actividad: String(item.actividad || '').trim(),
       fecha: item.fecha
         ? parsearFechaFlexibleEstricto(item.fecha, `actividadesSeguimiento[${idx}].fecha`).date
-        : new Date(),
+        : hoyEcuador,
       resultados: String(item.resultados || '').trim()
     }));
 
     const fechaRevisionTutor = datos.fechaRevisionTutor
       ? parsearFechaFlexibleEstricto(datos.fechaRevisionTutor, 'fechaRevisionTutor').date
-      : (formulario.seguimientoTutor?.fechaRevisionTutor || new Date());
+      : (formulario.seguimientoTutor?.fechaRevisionTutor || hoyEcuador);
 
     const tutorObj = aula.docenteTutor && typeof aula.docenteTutor === 'object' ? aula.docenteTutor : {};
     const nombreTutorDoc = [tutorObj.nombres, tutorObj.apellidos].filter(Boolean).join(' ').trim();
@@ -1773,6 +1777,7 @@ export const expedienteService = {
       nuevaRes.fechaRevisionEntidad = aula.fechaEntregaExpediente;
     }
 
+    const hoyEcuadorCom = obtenerFechaCalendarioHoyEcuador();
     const fechaRevComRaw = datos.fechaRevisionComision ?? datos.fechaRecepcionComision;
     if (fechaRevComRaw !== undefined) {
       nuevaRes.fechaRecepcionComision = parsearFechaDDMMAAAA(
@@ -1780,14 +1785,14 @@ export const expedienteService = {
         'fechaRevisionComision'
       ).date;
     } else if (!esActualizacion && !nuevaRes.fechaRecepcionComision) {
-      nuevaRes.fechaRecepcionComision = formulario.seguimientoTutor?.fechaRevisionTutor || new Date();
+      nuevaRes.fechaRecepcionComision = formulario.seguimientoTutor?.fechaRevisionTutor || hoyEcuadorCom;
     }
 
     const fechaAprobRaw = datos.fechaAprobacionComision ?? datos.fechaResolucion;
     if (fechaAprobRaw !== undefined) {
       nuevaRes.fechaResolucion = parsearFechaDDMMAAAA(fechaAprobRaw, 'fechaAprobacionComision').date;
     } else if (!esActualizacion && !nuevaRes.fechaResolucion) {
-      nuevaRes.fechaResolucion = new Date();
+      nuevaRes.fechaResolucion = hoyEcuadorCom;
     }
 
     if (datos.nombrePresidenteComision !== undefined) {
@@ -1810,7 +1815,7 @@ export const expedienteService = {
         'fechaEntregaDecano'
       ).date;
     } else if (!esActualizacion && !nuevaRes.fechaRecepcionDecano) {
-      nuevaRes.fechaRecepcionDecano = formulario.seguimientoTutor?.fechaRevisionTutor || nuevaRes.fechaRecepcionComision || new Date();
+      nuevaRes.fechaRecepcionDecano = formulario.seguimientoTutor?.fechaRevisionTutor || nuevaRes.fechaRecepcionComision || hoyEcuadorCom;
     }
 
     const fechaAprobDecRaw = datos.fechaAprobacionDecano ?? datos.fechaAutorizacionDecano;
@@ -1819,13 +1824,15 @@ export const expedienteService = {
         fechaAprobDecRaw,
         'fechaAprobacionDecano'
       ).date;
+    } else if (!esActualizacion && !nuevaRes.fechaAutorizacionDecano) {
+      nuevaRes.fechaAutorizacionDecano = hoyEcuadorCom;
     }
 
     if (datos.fechaRegistroSaew !== undefined) {
-      nuevaRes.fechaRegistroSaew = parsearFechaDDMMAAAA(
-        datos.fechaRegistroSaew,
-        'fechaRegistroSaew'
-      ).date;
+      const saewRaw = String(datos.fechaRegistroSaew || '').trim();
+      nuevaRes.fechaRegistroSaew = saewRaw
+        ? parsearFechaDDMMAAAA(saewRaw, 'fechaRegistroSaew').date
+        : null;
     }
 
     if (datos.nombreDecano !== undefined) {
@@ -1886,7 +1893,7 @@ export const expedienteService = {
         avalaAprobacion: false,
         pdfEnviado: false,
         observacionesComision: observaciones,
-        fechaResolucion: new Date(),
+        fechaResolucion: obtenerFechaCalendarioHoyEcuador(),
         revisadoPorAdmin: adminId
       };
       if (Array.isArray(datos.seccionesObservadas)) {
@@ -1951,7 +1958,7 @@ export const expedienteService = {
       }
     }
 
-    const ahora = new Date();
+    const ahora = obtenerFechaCalendarioHoyEcuador();
     const fechaEmisionTutor = formulario.seguimientoTutor?.fechaRevisionTutor || ahora;
     const fechaAprobacionFinal = resActual.fechaAutorizacionDecano || ahora;
 
@@ -1976,9 +1983,7 @@ export const expedienteService = {
       fechaResolucion: resActual.fechaResolucion || fechaAprobacionFinal,
       fechaRecepcionDecano: resActual.fechaRecepcionDecano || fechaEmisionTutor,
       fechaAutorizacionDecano: fechaAprobacionFinal,
-      fechaRegistroSaew: !esConvalidacion
-        ? (resActual.fechaRegistroSaew || new Date(fechaAprobacionFinal.getTime() + 2 * 24 * 60 * 60 * 1000))
-        : resActual.fechaRegistroSaew,
+      fechaRegistroSaew: resActual.fechaRegistroSaew || null,
       nombrePresidenteComision:
         resActual.nombrePresidenteComision ||
         nombrePresidente ||
@@ -2087,6 +2092,35 @@ export const expedienteService = {
     }
 
     const esConvFinal = esConvalidacion || formulario.tipoAula === 'convalidacion';
+    const resActual = typeof formulario.resolucionComision?.toObject === 'function'
+      ? formulario.resolucionComision.toObject()
+      : (formulario.resolucionComision || {});
+
+    const hoyEcuadorPdf = obtenerFechaCalendarioHoyEcuador();
+    const fechaEmisionTutorPdf = formulario.seguimientoTutor?.fechaRevisionTutor || hoyEcuadorPdf;
+    const fechaAprobacionPdf = resActual.fechaAutorizacionDecano || hoyEcuadorPdf;
+
+    formulario.resolucionComision = {
+      ...resActual,
+      avalaAprobacion: resActual.avalaAprobacion !== undefined && resActual.avalaAprobacion !== null
+        ? resActual.avalaAprobacion
+        : true,
+      completadoPorAdmin: true,
+      fechaRevisionEntidad: !esConvFinal
+        ? (resActual.fechaRevisionEntidad || aula.fechaEntregaExpediente || fechaEmisionTutorPdf)
+        : resActual.fechaRevisionEntidad,
+      fechaRecepcionComision: resActual.fechaRecepcionComision || fechaEmisionTutorPdf,
+      fechaResolucion: resActual.fechaResolucion || fechaAprobacionPdf,
+      fechaRecepcionDecano: resActual.fechaRecepcionDecano || fechaEmisionTutorPdf,
+      fechaAutorizacionDecano: fechaAprobacionPdf,
+      fechaRegistroSaew: resActual.fechaRegistroSaew || null,
+      nombrePresidenteComision:
+        resActual.nombrePresidenteComision || 'Ing. Eduardo Mauricio Vásquez Falcones, MSc.',
+      cedulaPresidenteComision: resActual.cedulaPresidenteComision || '0603299058',
+      nombreDecano: resActual.nombreDecano || 'Dra. Ing. Eliana Jiménez Álvaro',
+      revisadoPorAdmin: resActual.revisadoPorAdmin || adminId
+    };
+
     const excelGenerado = esConvFinal
       ? await excelService.generarExcelInformeConvalidacionFcp001a({
           aula,
@@ -2121,14 +2155,10 @@ export const expedienteService = {
       pdfFilename
     });
 
-    const resActual = typeof formulario.resolucionComision?.toObject === 'function'
-      ? formulario.resolucionComision.toObject()
-      : (formulario.resolucionComision || {});
     formulario.resolucionComision = {
-      ...resActual,
+      ...formulario.resolucionComision,
       pdfEnviado: true,
-      fechaEnvioPdf: new Date(),
-      revisadoPorAdmin: resActual.revisadoPorAdmin || adminId
+      fechaEnvioPdf: new Date()
     };
     await formulario.save();
 
