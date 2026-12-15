@@ -360,9 +360,10 @@ export const actividadService = {
     }
 
     const hoyEcuadorStr = obtenerFechaHoyEcuadorISO();
-    const obsAprobacion = String(
-      datos?.observacionesDocente ?? datos?.observacionesAprobacion ?? ''
-    ).trim();
+    const obsAprobacion =
+      String(
+        datos?.observacionesDocente ?? datos?.observaciones ?? datos?.observacionesAprobacion ?? ''
+      ).trim() || 'Actividades revisadas y aprobadas en lote por el docente tutor.';
 
     for (const act of pendientes) {
       const idStr = act._id.toString();

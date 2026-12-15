@@ -129,6 +129,12 @@ describe('Pruebas del modulo Docente Tutor (docenteOrchestrator)', () => {
       expect(res.resumenLote.totalRechazadas).toBe(0);
       expect(res.resumenLote.horasAprobadasLote).toBe(11);
       expect(res.resumenHoras.horasAprobadas).toBe(19);
+      expect(registroMock.actividades[1].observacionesDocente).toBe(
+        'Actividades revisadas y aprobadas en lote por el docente tutor.'
+      );
+      expect(registroMock.actividades[2].observacionesDocente).toBe(
+        'Actividades revisadas y aprobadas en lote por el docente tutor.'
+      );
       expect(registroMock.save).toHaveBeenCalledTimes(1);
     });
 
