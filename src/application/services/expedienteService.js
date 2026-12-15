@@ -461,6 +461,42 @@ function aplicarCamposPorTipoAula(formulario, esConvalidacion, datos, aula = nul
   }
 }
 
+async function obtenerContextoValidacionExcel(aula, esConvalidacion) {
+  const estudianteDb = aula?.estudiante && typeof aula.estudiante === 'object' ? aula.estudiante : null;
+
+  if (esConvalidacion) {
+    const textoCertificado = aula?.certificadoPdf?.textoExtraido || '';
+    const certificadoAnalisis = textoCertificado
+      ? documentParserService.analizarCertificadoConvalidacion(textoCertificado)
+      : null;
+    return { certificadoAnalisis, textoCertificado };
+  }
+
+  let resumenHoras = null;
+  try {
+    if (aula?._id) {
+      resumenHoras = await actividadService.calcularHorasAula(aula._id);
+    }
+  } catch {
+    resumenHoras = null;
+  }
+
+  let textoCarta = aula?.documentosIniciales?.cartaAceptacion?.textoExtraido || '';
+  let textoSolicitud = aula?.documentosIniciales?.solicitudPracticas?.textoExtraido || '';
+  if (!textoCarta && !textoSolicitud && aula?.documentoInicial?.textoExtraido) {
+    const partes = aula.documentoInicial.textoExtraido.split(/\n*---\s*SOLICITUD\s*---\n*/i);
+    textoCarta = partes[0] || '';
+    textoSolicitud = partes[1] || '';
+  }
+
+  const evaluacionDocumentos =
+    textoCarta || textoSolicitud
+      ? documentParserService.evaluarDocumentosLaborales(textoCarta, textoSolicitud, estudianteDb)
+      : null;
+
+  return { resumenHoras, evaluacionDocumentos };
+}
+
 async function obtenerErroresValidacionActuales(formulario, aula, esConvalidacion) {
   try {
     const estudianteDb = aula?.estudiante && typeof aula.estudiante === 'object' ? aula.estudiante : null;
@@ -2121,18 +2157,21 @@ export const expedienteService = {
       revisadoPorAdmin: resActual.revisadoPorAdmin || adminId
     };
 
+    const contextoValidacion = await obtenerContextoValidacionExcel(aula, esConvFinal);
     const excelGenerado = esConvFinal
       ? await excelService.generarExcelInformeConvalidacionFcp001a({
           aula,
           estudiante: aula.estudiante,
           docente: aula.docenteTutor,
-          formularioPendiente: formulario
+          formularioPendiente: formulario,
+          ...contextoValidacion
         })
       : await excelService.generarExcelInformeLaboral({
           aula,
           estudiante: aula.estudiante,
           docente: aula.docenteTutor,
-          formularioPendiente: formulario
+          formularioPendiente: formulario,
+          ...contextoValidacion
         });
 
     const pdfFilename = construirNombrePdfAprobado({
@@ -2196,12 +2235,16 @@ export const expedienteService = {
       );
     }
 
-    if (esConvalidacion || formPendiente.tipoAula === 'convalidacion') {
+    const esConvDescarga = esConvalidacion || formPendiente.tipoAula === 'convalidacion';
+    const contextoValidacion = await obtenerContextoValidacionExcel(aula, esConvDescarga);
+
+    if (esConvDescarga) {
       return await excelService.generarExcelInformeConvalidacionFcp001a({
         aula,
         estudiante: aula.estudiante,
         docente: aula.docenteTutor,
-        formularioPendiente: formPendiente
+        formularioPendiente: formPendiente,
+        ...contextoValidacion
       });
     }
 
@@ -2209,7 +2252,8 @@ export const expedienteService = {
       aula,
       estudiante: aula.estudiante,
       docente: aula.docenteTutor,
-      formularioPendiente: formPendiente
+      formularioPendiente: formPendiente,
+      ...contextoValidacion
     });
   }
 };

@@ -10,8 +10,10 @@ import {
   esValorVacioOPlaceholder,
   extraerEmpresaYArea,
   formatearFechaDDMMAAAA,
-  normalizarFechaTolerante
+  normalizarFechaTolerante,
+  validarFormularioConvalidacionCompleto
 } from '../../domain/utils/validarConvalidacionFcp001a.js';
+import { validarFormularioLaboralCompleto } from '../../domain/utils/validarLaboralFaa119.js';
 import { CARRERA_DEFECTO, MODALIDADES } from '../../domain/constants/practicasConstants.js';
 
 const TEMPLATES_DIR = path.join(process.cwd(), 'documentacion');
@@ -155,6 +157,46 @@ function guardarCopiaLocal(filename, buffer) {
   }
 }
 
+function resaltarCeldasConError(worksheet, erroresPorSeccion = []) {
+  const celdas = new Set();
+  for (const grupo of erroresPorSeccion || []) {
+    for (const campo of grupo.campos || []) {
+      const ref = String(campo?.celda || '').trim().toUpperCase();
+      if (/^[A-Z]{1,3}\d+$/.test(ref)) {
+        celdas.add(ref);
+      }
+    }
+  }
+
+  for (const ref of celdas) {
+    const cell = worksheet.getCell(ref);
+    const prevFont = cell.style?.font || {};
+    const prevAlign = cell.style?.alignment || { wrapText: true, vertical: 'middle', horizontal: 'left' };
+
+    if (cell.value && typeof cell.value === 'object' && Array.isArray(cell.value.richText)) {
+      cell.value = {
+        richText: cell.value.richText.map((run) => ({
+          ...run,
+          font: { ...(run.font || {}), bold: true, color: { argb: 'FF9C0006' } }
+        }))
+      };
+    }
+
+    cell.style = {
+      ...cell.style,
+      fill: { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFC7CE' } },
+      font: {
+        name: prevFont.name || 'Tahoma',
+        size: prevFont.size || 9,
+        ...prevFont,
+        bold: true,
+        color: { argb: 'FF9C0006' }
+      },
+      alignment: prevAlign
+    };
+  }
+}
+
 function normalizarTablasWorkbook(workbook) {
   // ExcelJS interpreta las tablas de la plantilla sin headerRowCount como headerRow=false y genera XML inválido con autoFilter
   for (const ws of workbook.worksheets) {
@@ -180,7 +222,14 @@ function obtenerTelefonoFijoEstudiante(datosEstudiante, celularRegistrado = '') 
 
 export const excelService = {
   // Genera el archivo Excel F_AA_119 para practicas empresariales y laborales alineado al PDF oficial
-  async generarExcelInformeLaboral({ aula, estudiante, docente, formularioPendiente }) {
+  async generarExcelInformeLaboral({
+    aula,
+    estudiante,
+    docente,
+    formularioPendiente,
+    resumenHoras = null,
+    evaluacionDocumentos = null
+  }) {
     const workbook = new ExcelJS.Workbook();
     let worksheet;
 
@@ -588,6 +637,15 @@ export const excelService = {
       aplicarEstiloCelda('G113', { horizontal: 'center' });
     }
 
+    const validacionLab = validarFormularioLaboralCompleto({
+      formulario: formularioPendiente,
+      aula,
+      estudianteDb: estudiante,
+      resumenHoras,
+      evaluacionDocumentos
+    });
+    resaltarCeldasConError(worksheet, validacionLab.erroresPorSeccion);
+
     normalizarTablasWorkbook(workbook);
     const buffer = await workbook.xlsx.writeBuffer();
     const safeCedula = (cedulaPrac || 'ESTUDIANTE').replace(/[^a-zA-Z0-9_-]/g, '');
@@ -598,8 +656,14 @@ export const excelService = {
     return { buffer, filename };
   },
 
-  // Genera el archivo Excel FCP_001A desde plantilla limpia para aulas de convalidacion (laboral o comunitaria)
-  async generarExcelInformeConvalidacionFcp001a({ aula, estudiante, docente, formularioPendiente }) {
+  async generarExcelInformeConvalidacionFcp001a({
+    aula,
+    estudiante,
+    docente,
+    formularioPendiente,
+    certificadoAnalisis = null,
+    textoCertificado = ''
+  }) {
     const workbook = new ExcelJS.Workbook();
     let worksheet;
 
@@ -995,6 +1059,15 @@ export const excelService = {
 
     const fechaSaewConvTxt = formatearFechaDDMMAAAA(resCom.fechaRegistroSaew);
     escribirCelda('D98', fechaSaewConvTxt || '', { bold: true, horizontal: 'center' });
+
+    const validacionConv = validarFormularioConvalidacionCompleto({
+      formulario: formularioPendiente,
+      aula,
+      estudianteDb: estudiante,
+      certificadoAnalisis,
+      textoCertificado
+    });
+    resaltarCeldasConError(worksheet, validacionConv.erroresPorSeccion);
 
     normalizarTablasWorkbook(workbook);
     const buffer = await workbook.xlsx.writeBuffer();

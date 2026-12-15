@@ -235,5 +235,104 @@ describe('Servicio de generacion de reportes e informes en Excel', () => {
       expect(ws.getCell('F92').value).toBe('14/12/2026');
       expect(ws.getCell('D98').value).toBe('');
     });
+
+    it('debe resaltar en rojo los campos con error en F_AA_119 y quitar el rojo al corregirlos', async () => {
+      const baseAula = {
+        carrera: '(RRA20) Desarrollo de Software',
+        modalidad: 'laboral',
+        horasRequeridas: 240,
+        fechaInicio: new Date('2026-04-01T00:00:00Z'),
+        fechaFin: new Date('2026-06-01T00:00:00Z')
+      };
+      const baseEst = {
+        nombres: 'Juan Carlos',
+        apellidos: 'Perez Lopez',
+        cedula: '1723456784'
+      };
+      const baseDoc = { nombres: 'Byron', apellidos: 'Loarte' };
+
+      const formConErrores = {
+        carrera: '(RRA20) Desarrollo de Software',
+        modalidadEstudio: 'PRESENCIAL',
+        creditosAprobados: 90,
+        totalHoras: 240,
+        datosEstudiante: { nombresApellidos: 'Juan Carlos Perez Lopez', cedula: '0000000000' },
+        declaracionResponsabilidad: { nombresApellidos: 'Juan Carlos Perez Lopez', cedula: '1723456784' },
+        entidadReceptora: {
+          razonSocial: 'TECH SOLUTIONS S.A.',
+          ruc: '12345',
+          direccion: 'Av. Amazonas N34-12',
+          correo: 'correo-invalido',
+          ciudad: 'Quito',
+          telefono: '022456789',
+          celular: '0998765432',
+          tipoEntidad: 'PRIVADA',
+          responsable: 'Ing. Carlos Mendoza',
+          cedulaResponsable: '1723456784',
+          areaAsignada: 'Desarrollo de Software',
+          campoAmplio: 'TIC',
+          campoEspecifico: 'TIC'
+        },
+        fechasPractica: { fechaInicio: '01/04/2026', fechaFin: '01/06/2026' },
+        horarioSemanal: { horasSemanales: 20, lunes: [{ horaInicio: '08:00', horaFin: '12:00' }] },
+        contenidoIa: {
+          asignaturasUtilidad: '* Programación (TDSD214):\n - APIs REST.',
+          principalesActividades: '* Se implementaron endpoints.',
+          habilidadesAdquiridas: '* Se fortalecieron habilidades.',
+          observacionesTemas: '* Se recomienda reforzar pruebas.'
+        },
+        evaluacionCualitativa: {
+          asistenciaPuntualidad: 'Invalido',
+          desempeno: 'Excelente',
+          motivacion: 'Excelente',
+          conocimientosDestrezas: 'Excelente'
+        }
+      };
+
+      const { buffer: bufErr } = await excelService.generarExcelInformeLaboral({
+        aula: baseAula,
+        estudiante: baseEst,
+        docente: baseDoc,
+        formularioPendiente: formConErrores
+      });
+      const wbErr = new ExcelJS.Workbook();
+      await wbErr.xlsx.load(bufErr);
+      const wsErr = wbErr.getWorksheet('FORMULARIO');
+
+      expect(wsErr.getCell('C11').fill.fgColor.argb).toBe('FFFFC7CE');
+      expect(wsErr.getCell('C11').font.color.argb).toBe('FF9C0006');
+      expect(wsErr.getCell('C13').fill.fgColor.argb).toBe('FFFFC7CE');
+      expect(wsErr.getCell('D22').fill.fgColor.argb).toBe('FFFFC7CE');
+      expect(wsErr.getCell('G66').fill.fgColor.argb).toBe('FFFFC7CE');
+
+      const formCorregido = {
+        ...formConErrores,
+        datosEstudiante: { nombresApellidos: 'Juan Carlos Perez Lopez', cedula: '1723456784' },
+        entidadReceptora: {
+          ...formConErrores.entidadReceptora,
+          ruc: '1790012345001',
+          correo: 'contacto@techsolutions.ec'
+        },
+        evaluacionCualitativa: {
+          ...formConErrores.evaluacionCualitativa,
+          asistenciaPuntualidad: 'Excelente'
+        }
+      };
+
+      const { buffer: bufOk } = await excelService.generarExcelInformeLaboral({
+        aula: baseAula,
+        estudiante: baseEst,
+        docente: baseDoc,
+        formularioPendiente: formCorregido
+      });
+      const wbOk = new ExcelJS.Workbook();
+      await wbOk.xlsx.load(bufOk);
+      const wsOk = wbOk.getWorksheet('FORMULARIO');
+
+      expect(wsOk.getCell('C11').fill?.fgColor?.argb).not.toBe('FFFFC7CE');
+      expect(wsOk.getCell('C13').fill?.fgColor?.argb).not.toBe('FFFFC7CE');
+      expect(wsOk.getCell('D22').fill?.fgColor?.argb).not.toBe('FFFFC7CE');
+      expect(wsOk.getCell('G66').fill?.fgColor?.argb).not.toBe('FFFFC7CE');
+    });
   });
 });
