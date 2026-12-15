@@ -274,4 +274,76 @@ describe('Conversión Excel a PDF, correos de devolución y envío previo al ver
       })
     );
   });
+
+  it('al reenviar PDF tras un rechazo previo del administrador debe marcar avalaAprobacion en true (SI) y limpiar la observacion de rechazo', async () => {
+    const mockAula = {
+      _id: 'aulaLabReenvio1',
+      modalidad: 'laboral',
+      carrera: '(RRA20) Desarrollo de Software',
+      estado: 'abierta',
+      horasRequeridas: 220,
+      estudiante: {
+        _id: 'est1',
+        nombres: 'Juan Carlos',
+        apellidos: 'Perez Lopez',
+        cedula: '1723456784',
+        correo: 'juan.perez@epn.edu.ec'
+      },
+      docenteTutor: {
+        _id: 'doc1',
+        nombres: 'Byron',
+        apellidos: 'Loarte',
+        correo: 'byron.loarte@epn.edu.ec'
+      },
+      save: jest.fn().mockResolvedValue(true)
+    };
+    const mockForm = {
+      _id: 'formLabReenvio1',
+      aulaVirtual: 'aulaLabReenvio1',
+      tipoAula: 'laboral',
+      modalidad: 'laboral',
+      totalHoras: 220,
+      estado: 'aprobado_docente',
+      resolucionComision: {
+        avalaAprobacion: false,
+        pdfEnviado: false,
+        observacionesComision: 'Devuelto previamente por error en RUC.'
+      },
+      save: jest.fn().mockResolvedValue(true)
+    };
+
+    jest.spyOn(AulaVirtual, 'findById').mockReturnValue({
+      populate: () => ({ populate: () => Promise.resolve(mockAula) })
+    });
+    jest.spyOn(FormularioPendiente, 'findOne').mockResolvedValue(mockForm);
+    jest.spyOn(FormularioAprobacion, 'findOne').mockResolvedValue(null);
+    jest.spyOn(actividadService, 'calcularHorasAula').mockResolvedValue({ horasAprobadas: 220, cumplioRequisito: true });
+    const excelSpy = jest.spyOn(excelService, 'generarExcelInformeLaboral').mockResolvedValue({
+      buffer: Buffer.from('excel-dummy'),
+      filename: 'F_AA_119_1723456784.xlsx'
+    });
+    jest.spyOn(pdfConverterService, 'convertirExcelBufferAPdf').mockResolvedValue({
+      pdfBuffer: Buffer.from('%PDF-1.7 dummy'),
+      pdfFilename: 'FAA119_PEREZ LOPEZ JUAN CARLOS_APROBADO.pdf'
+    });
+    jest.spyOn(emailAdapter, 'enviarCorreoFormularioPdfAprobado').mockResolvedValue({
+      enviado: true,
+      statusCode: 202,
+      messageId: 'sg_pdf_reenvio'
+    });
+
+    const res = await expedienteService.enviarFormularioPdfAprobado('aulaLabReenvio1', 'admin1');
+
+    expect(res.success).toBe(true);
+    expect(mockForm.resolucionComision.avalaAprobacion).toBe(true);
+    expect(mockForm.resolucionComision.observacionesComision).toBe('Se aprueban 220 horas de prácticas laborales');
+    expect(mockForm.resolucionComision.pdfEnviado).toBe(true);
+    expect(excelSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        formularioPendiente: expect.objectContaining({
+          resolucionComision: expect.objectContaining({ avalaAprobacion: true })
+        })
+      })
+    );
+  });
 });

@@ -1034,13 +1034,35 @@ export const expedienteService = {
       });
     }
 
-    if (formularioPendiente && (rol === ROLES.ESTUDIANTE || rol === ROLES.DOCENTE)) {
+    if (formularioPendiente) {
+      let huboCambioForm = false;
       if (rol === ROLES.ESTUDIANTE) {
         formularioPendiente.validadoPorEstudiante = true;
+        huboCambioForm = true;
       } else if (rol === ROLES.DOCENTE) {
         formularioPendiente.validadoPorDocente = true;
+        huboCambioForm = true;
+      } else if (
+        rol === ROLES.ADMINISTRADOR &&
+        formularioPendiente.resolucionComision?.avalaAprobacion === false &&
+        formularioPendiente.estado !== 'devuelto_a_tutor'
+      ) {
+        const resPrev =
+          typeof formularioPendiente.resolucionComision?.toObject === 'function'
+            ? formularioPendiente.resolucionComision.toObject()
+            : { ...(formularioPendiente.resolucionComision || {}) };
+        formularioPendiente.resolucionComision = {
+          ...resPrev,
+          avalaAprobacion: true,
+          observacionesComision: /^se\s+aprueban\b/i.test(String(resPrev.observacionesComision || '').trim())
+            ? resPrev.observacionesComision
+            : ''
+        };
+        huboCambioForm = true;
       }
-      await formularioPendiente.save();
+      if (huboCambioForm) {
+        await formularioPendiente.save();
+      }
     }
 
     return {
@@ -1397,6 +1419,12 @@ export const expedienteService = {
     if (!formulario.resolucionComision) {
       formulario.resolucionComision = {};
     }
+    if (formulario.resolucionComision.avalaAprobacion === false) {
+      formulario.resolucionComision.avalaAprobacion = true;
+      if (!/^se\s+aprueban\b/i.test(String(formulario.resolucionComision.observacionesComision || '').trim())) {
+        formulario.resolucionComision.observacionesComision = '';
+      }
+    }
     if (!formulario.resolucionComision.fechaRecepcionComision) {
       formulario.resolucionComision.fechaRecepcionComision = fechaEmisionTutor;
     }
@@ -1749,7 +1777,7 @@ export const expedienteService = {
     const nuevaRes = { ...resActual, completadoPorAdmin: true, revisadoPorAdmin: adminId };
     if (datos.avalaAprobacion !== undefined) {
       nuevaRes.avalaAprobacion = Boolean(datos.avalaAprobacion);
-    } else if (!esActualizacion && nuevaRes.avalaAprobacion === null) {
+    } else if (!esActualizacion && !nuevaRes.avalaAprobacion) {
       nuevaRes.avalaAprobacion = true;
     }
 
@@ -2135,13 +2163,40 @@ export const expedienteService = {
     const hoyEcuadorPdf = obtenerFechaCalendarioHoyEcuador();
     const fechaEmisionTutorPdf = formulario.seguimientoTutor?.fechaRevisionTutor || hoyEcuadorPdf;
     const fechaAprobacionPdf = resActual.fechaAutorizacionDecano || hoyEcuadorPdf;
+    const horasPdf =
+      (aula.modalidad === MODALIDADES.LABORAL
+        ? resActual.horasAprobadasLaborales
+        : resActual.horasAprobadasComunitarias) ||
+      formulario.seguimientoTutor?.horasValidadasSugeridas ||
+      formulario.totalHoras ||
+      aula.horasRequeridas ||
+      0;
+    const veniaRechazado = resActual.avalaAprobacion === false;
+    const obsPreviaPdf = veniaRechazado ? '' : String(resActual.observacionesComision || '').trim();
+    const obsComisionPdf =
+      obsPreviaPdf || !horasPdf
+        ? (obsPreviaPdf
+            ? construirObservacionComisionEstandar(horasPdf, aula.modalidad, obsPreviaPdf, {
+                esPracticaLaboralFaa119: !esConvFinal
+              })
+            : '')
+        : construirObservacionComisionEstandar(horasPdf, aula.modalidad, '', {
+            esPracticaLaboralFaa119: !esConvFinal
+          });
 
     formulario.resolucionComision = {
       ...resActual,
-      avalaAprobacion: resActual.avalaAprobacion !== undefined && resActual.avalaAprobacion !== null
-        ? resActual.avalaAprobacion
-        : true,
+      avalaAprobacion: true,
       completadoPorAdmin: true,
+      horasAprobadasLaborales:
+        aula.modalidad === MODALIDADES.LABORAL
+          ? (resActual.horasAprobadasLaborales || horasPdf || null)
+          : resActual.horasAprobadasLaborales,
+      horasAprobadasComunitarias:
+        aula.modalidad === MODALIDADES.COMUNITARIO
+          ? (resActual.horasAprobadasComunitarias || horasPdf || null)
+          : resActual.horasAprobadasComunitarias,
+      observacionesComision: obsComisionPdf,
       fechaRevisionEntidad: !esConvFinal
         ? (resActual.fechaRevisionEntidad || aula.fechaEntregaExpediente || fechaEmisionTutorPdf)
         : resActual.fechaRevisionEntidad,
