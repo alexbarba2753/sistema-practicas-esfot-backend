@@ -18,7 +18,27 @@ import {
 } from '../../domain/utils/validarConvalidacionFcp001a.js';
 
 const require = createRequire(import.meta.url);
-const pdfParseModule = require('pdf-parse');
+let cachedPdfParseModule = null;
+
+function obtenerPdfParseModule() {
+  if (!cachedPdfParseModule) {
+    if (typeof globalThis.DOMMatrix === 'undefined') {
+      globalThis.DOMMatrix = class DOMMatrix {
+        constructor() {
+          this.a = 1; this.b = 0; this.c = 0; this.d = 1; this.e = 0; this.f = 0;
+        }
+      };
+    }
+    if (typeof globalThis.ImageData === 'undefined') {
+      globalThis.ImageData = class ImageData {};
+    }
+    if (typeof globalThis.Path2D === 'undefined') {
+      globalThis.Path2D = class Path2D {};
+    }
+    cachedPdfParseModule = require('pdf-parse');
+  }
+  return cachedPdfParseModule;
+}
 
 const MESES_ES = {
   enero: 0,
@@ -230,6 +250,7 @@ export const documentParserService = {
     const nombreMin = (nombreArchivo || '').toLowerCase();
 
     if (nombreMin.endsWith('.pdf') || mimeType.includes('pdf')) {
+      const pdfParseModule = obtenerPdfParseModule();
       if (typeof pdfParseModule === 'function') {
         const data = await pdfParseModule(buffer);
         return data.text || '';
