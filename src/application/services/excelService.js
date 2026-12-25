@@ -1,5 +1,6 @@
 import path from 'path';
 import fs from 'fs';
+import { fileURLToPath } from 'url';
 import ExcelJS from 'exceljs';
 import { errorHttp } from '../../domain/utils/errorHttp.js';
 import {
@@ -16,7 +17,9 @@ import {
 import { validarFormularioLaboralCompleto } from '../../domain/utils/validarLaboralFaa119.js';
 import { CARRERA_DEFECTO, MODALIDADES } from '../../domain/constants/practicasConstants.js';
 
-const TEMPLATES_DIR = path.join(process.cwd(), 'documentacion');
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const TEMPLATES_DIR = path.resolve(__dirname, '../../infrastructure/templates');
 const DESCARGAS_DIR = path.join(process.cwd(), 'archivos_descargados');
 const PLANTILLA_LABORAL = path.join(TEMPLATES_DIR, 'f_aa_119_informe_de_practicas_preprofesionales_1.xlsx');
 const PLANTILLA_COMUNITARIO = path.join(TEMPLATES_DIR, 'fcp_001a_informe_convalidacion_reconocimiento_pp.xlsx');
@@ -613,7 +616,7 @@ export const excelService = {
     escribirCelda('G104', entidad.cedulaResponsable || '', { horizontal: 'center' });
 
     const fechaRevComTxt = formatearFechaDDMMAAAA(resCom.fechaRecepcionComision);
-    if (fechaRevComTxt) escribirCelda('C107', fechaRevComTxt, { bold: true, horizontal: 'center' });
+    escribirCelda('C107', fechaRevComTxt || '', { bold: true, horizontal: 'center' });
     if (resCom.nombrePresidenteComision) {
       escribirCelda('B113', resCom.nombrePresidenteComision, { horizontal: 'center' });
     } else {
@@ -626,15 +629,19 @@ export const excelService = {
     }
 
     const fechaEntDecTxt = formatearFechaDDMMAAAA(resCom.fechaRecepcionDecano);
-    if (fechaEntDecTxt) escribirCelda('I107', fechaEntDecTxt, { bold: true, horizontal: 'center' });
+    escribirCelda('I107', fechaEntDecTxt || '', { bold: true, horizontal: 'center' });
     const fechaAprobDecTxt = formatearFechaDDMMAAAA(resCom.fechaAutorizacionDecano);
-    if (fechaAprobDecTxt) escribirCelda('I108', fechaAprobDecTxt, { bold: true, horizontal: 'center' });
+    escribirCelda('I108', fechaAprobDecTxt || '', { bold: true, horizontal: 'center' });
     const fechaSaewTxt = formatearFechaDDMMAAAA(resCom.fechaRegistroSaew);
     escribirCelda('I109', fechaSaewTxt || '', { bold: true, horizontal: 'center' });
     if (resCom.nombreDecano) {
       escribirCelda('G113', resCom.nombreDecano, { horizontal: 'center' });
     } else {
       aplicarEstiloCelda('G113', { horizontal: 'center' });
+    }
+    const row97 = worksheet.getRow(97);
+    if (!row97.height || row97.height < 22) {
+      row97.height = 22;
     }
 
     const validacionLab = validarFormularioLaboralCompleto({
@@ -999,18 +1006,22 @@ export const excelService = {
     const fechaRecepTutorTxt = formatearFechaDDMMAAAA(
       seg.fechaRecepcionTutor || aula?.fechaEntregaExpediente
     );
-    if (fechaRecepTutorTxt) {
-      escribirCelda('C83', fechaRecepTutorTxt, { bold: true, horizontal: 'center' });
-    }
-    if ((seg.completadoPorTutor || estaAprobadoTutor) && seg.fechaRevisionTutor) {
-      escribirCelda('C84', formatearFechaDDMMAAAA(seg.fechaRevisionTutor), { bold: true, horizontal: 'center' });
-    }
+    escribirCelda('C83', fechaRecepTutorTxt || '', { bold: true, horizontal: 'center' });
+    const fechaRevTutorConvTxt =
+      (seg.completadoPorTutor || estaAprobadoTutor) && seg.fechaRevisionTutor
+        ? formatearFechaDDMMAAAA(seg.fechaRevisionTutor)
+        : '';
+    escribirCelda('C84', fechaRevTutorConvTxt || '', { bold: true, horizontal: 'center' });
     if (nombreTutorFinal) {
       escribirCelda('B88', nombreTutorFinal, { horizontal: 'center' });
     }
 
     // Seccion 10 y 11 verde: Comision de Practicas Preprofesionales y Decano/Director
     const resCom = formularioPendiente?.resolucionComision || {};
+    escribirCelda('H83', '', { bold: true, horizontal: 'center' });
+    escribirCelda('H84', '', { bold: true, horizontal: 'center' });
+    escribirCelda('F91', '', { bold: true, horizontal: 'center' });
+    escribirCelda('F92', '', { bold: true, horizontal: 'center' });
     if (resCom.avalaAprobacion === true || resCom.completadoPorAdmin === true) {
       const esLaboral = aula?.modalidad === MODALIDADES.LABORAL;
       escribirCelda('C78', esLaboral ? 'X' : '', { bold: true, horizontal: 'center' });
@@ -1059,6 +1070,7 @@ export const excelService = {
 
     const fechaSaewConvTxt = formatearFechaDDMMAAAA(resCom.fechaRegistroSaew);
     escribirCelda('D98', fechaSaewConvTxt || '', { bold: true, horizontal: 'center' });
+    escribirCelda('I98', resCom.responsableRegistroSaew || '', { horizontal: 'center' });
 
     const validacionConv = validarFormularioConvalidacionCompleto({
       formulario: formularioPendiente,

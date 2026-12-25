@@ -1,0 +1,13 @@
+config:
+  target: "https://sistema-practicas-esfot-backend.vercel.app"
+  phases:
+    - duration: 10
+      arrivalRate: 10
+      name: "Carga sobre ruta protegida JWT"
+scenarios:
+  - name: "GET /api/auth/perfil (sin token)"
+    flow:
+      - get:
+          url: "/api/auth/perfil"
+          expect:
+            - statusCode: 401

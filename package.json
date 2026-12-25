@@ -24,6 +24,7 @@
   "license": "ISC",
   "dependencies": {
     "@sendgrid/mail": "^8.1.6",
+    "@sparticuz/chromium": "^158.0.1",
     "bcryptjs": "^3.0.3",
     "cors": "^2.8.6",
     "dotenv": "^18.0.8",
@@ -34,6 +35,7 @@
     "mongoose": "^9.11.2",
     "multer": "^2.5.0",
     "pdf-parse": "^2.4.5",
+    "puppeteer-core": "^26.3.0",
     "tesseract.js": "^7.0.0"
   },
   "devDependencies": {

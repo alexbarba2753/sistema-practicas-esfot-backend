@@ -1,5 +1,6 @@
 import { createRequire } from 'module';
 import ExcelJS from 'exceljs';
+import os from 'os';
 import { createWorker } from 'tesseract.js';
 import { errorHttp } from '../../domain/utils/errorHttp.js';
 import {
@@ -105,7 +106,8 @@ async function aplicarOcrPdf(parser, maxPaginas = 4) {
   const paginas = (ss?.pages || []).slice(0, maxPaginas);
   if (paginas.length === 0) return '';
 
-  const worker = await createWorker('spa+eng');
+  const workerOptions = process.env.VERCEL ? { cachePath: os.tmpdir() } : {};
+  const worker = await createWorker('spa+eng', 1, workerOptions);
   try {
     await worker.setParameters({ tessedit_pageseg_mode: '11' });
     const textos = [];

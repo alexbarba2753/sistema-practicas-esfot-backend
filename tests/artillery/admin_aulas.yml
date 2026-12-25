@@ -1,0 +1,13 @@
+config:
+  target: "https://sistema-practicas-esfot-backend.vercel.app"
+  phases:
+    - duration: 10
+      arrivalRate: 5
+      name: "Carga sobre acceso admin sin JWT"
+scenarios:
+  - name: "GET /api/admin/aulas-virtuales (sin token)"
+    flow:
+      - get:
+          url: "/api/admin/aulas-virtuales"
+          expect:
+            - statusCode: 401

@@ -7,7 +7,7 @@ describe('Pruebas unitarias de validacion de actividades (validarActividad)', ()
     fechaFin: new Date('2026-12-31T00:00:00Z'),
     horasRequeridas: 240
   };
-  const refHoyEcuador = new Date('2026-12-14T23:30:00.000Z'); // 18:30 en Ecuador (2026-12-14)
+  const refHoyEcuador = new Date('2026-12-14T23:30:00.000Z'); 
 
   it('debe calcular automaticamente las horas descontando 1 hora de almuerzo (10:00 a 16:00 -> 5h)', () => {
     const datos = {

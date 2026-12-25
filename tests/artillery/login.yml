@@ -1,0 +1,16 @@
+config:
+  target: "https://sistema-practicas-esfot-backend.vercel.app"
+  phases:
+    - duration: 10
+      arrivalRate: 5
+      name: "Carga sobre inicio de sesion"
+scenarios:
+  - name: "POST /api/auth/login"
+    flow:
+      - post:
+          url: "/api/auth/login"
+          json:
+            correo: "prueba.carga@epn.edu.ec"
+            password: "PasswordIncorrecta123!"
+          expect:
+            - statusCode: 401

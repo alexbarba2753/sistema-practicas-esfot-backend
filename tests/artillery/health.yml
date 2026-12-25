@@ -1,0 +1,13 @@
+config:
+  target: "https://sistema-practicas-esfot-backend.vercel.app"
+  phases:
+    - duration: 10
+      arrivalRate: 10
+      name: "Carga sobre ruta publica"
+scenarios:
+  - name: "GET /api/health"
+    flow:
+      - get:
+          url: "/api/health"
+          expect:
+            - statusCode: 200

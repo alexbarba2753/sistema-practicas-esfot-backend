@@ -1,0 +1,14 @@
+{
+  "version": 2,
+  "rewrites": [
+    { "source": "/api/(.*)", "destination": "/api" },
+    { "source": "/", "destination": "/api/health" }
+  ],
+  "functions": {
+    "api/index.js": {
+      "maxDuration": 60,
+      "memory": 1536,
+      "includeFiles": "{src/infrastructure/templates/**,node_modules/@sparticuz/chromium/bin/**}"
+    }
+  }
+}
